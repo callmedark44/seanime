@@ -24,6 +24,7 @@ import { ENTRY_VIEW_SHELL_TRANSITION, ENTRY_VIEW_TRANSITION } from "@/app/(main)
 import { EpisodeSection } from "@/app/(main)/entry/_containers/episode-list/episode-section"
 import { __torrentSearch_selectionAtom, TorrentSearchDrawer } from "@/app/(main)/entry/_containers/torrent-search/torrent-search-drawer"
 import { TorrentStreamPage } from "@/app/(main)/entry/_containers/torrent-stream/torrent-stream-page"
+import { getAutomaticAnimeEntryView } from "@/app/(main)/entry/_lib/automatic-entry-view"
 import { OnlinestreamPage } from "@/app/(main)/onlinestream/_containers/onlinestream-page"
 import { PageWrapper } from "@/components/shared/page-wrapper"
 import { cn } from "@/components/ui/core/styling"
@@ -40,14 +41,6 @@ import { PiMonitorPlayDuotone } from "react-icons/pi"
 import { useUnmount } from "react-use"
 
 export const __anime_entryPageViewAtom = atom<string>("library")
-
-function getAutomaticAnimeEntryView(entry: Anime_Entry | undefined, serverStatus: ReturnType<typeof useServerStatus>) {
-    if (entry?.libraryData) return "library"
-    if (serverStatus?.debridSettings?.enabled) return "debridstream"
-    if (serverStatus?.torrentstreamSettings?.enabled) return "torrentstream"
-    if (serverStatus?.settings?.library?.enableOnlinestream) return "onlinestream"
-    return "library"
-}
 
 function isBuiltInAnimeEntryViewAvailable(view: string, serverStatus: ReturnType<typeof useServerStatus>) {
     switch (view) {
