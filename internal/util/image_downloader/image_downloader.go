@@ -1,7 +1,6 @@
 package image_downloader
 
 import (
-	"bytes"
 	"fmt"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -12,7 +11,7 @@ import (
 	"path/filepath"
 	"seanime/internal/util"
 	"seanime/internal/util/limiter"
-	"slices"
+	"seanime/internal/util/netproxy"
 	"sync"
 	"time"
 
@@ -25,7 +24,18 @@ import (
 )
 
 const (
-	RegistryFilename = "registry.json"
+	RegistryFilename         = "registry.json"
+	imageDownloadMaxAttempts = 3
+)
+
+var (
+	imageDownloadRetryDelay = time.Second
+	imageDownloadClient     = &http.Client{
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			Proxy: netproxy.Func,
+		},
+	}
 )
 
 type (
@@ -41,7 +51,6 @@ type (
 	Registry struct {
 		content      *RegistryContent
 		logger       *zerolog.Logger
-		downloadDir  string
 		registryPath string
 		mu           sync.Mutex
 	}
@@ -61,7 +70,6 @@ func NewImageDownloader(downloadDir string, logger *zerolog.Logger) *ImageDownlo
 		registry: Registry{
 			logger:       logger,
 			registryPath: filepath.Join(downloadDir, RegistryFilename),
-			downloadDir:  downloadDir,
 			content:      &RegistryContent{},
 		},
 		cancelChannel: make(chan struct{}),
@@ -194,74 +202,101 @@ func (id *ImageDownloader) DeleteImagesByUrls(urls []string) (err error) {
 	return
 }
 
-// downloadImage downloads an image from a URL.
+// downloadImage downloads an image from a URL, retrying transient failures.
 func (id *ImageDownloader) downloadImage(url string) {
-
-	defer util.HandlePanicInModuleThen("util/image_downloader/downloadImage", func() {
-	})
+	defer util.HandlePanicInModuleThen("util/image_downloader/downloadImage", func() {})
 
 	if url == "" {
 		id.logger.Warn().Msg("image downloader: Empty URL provided, skipping download")
 		return
 	}
 
-	// Check if the image has already been downloaded
-	id.registryMu.Lock()
-	if _, ok := id.registry.content.UrlToId[url]; ok {
-		id.registryMu.Unlock()
-		id.logger.Debug().Msgf("image downloader: Image from URL %s has already been downloaded", url)
-		return
-	}
-	id.registryMu.Unlock()
+	for attempt := 1; attempt <= imageDownloadMaxAttempts; attempt++ {
+		if id.isDownloaded(url) {
+			id.logger.Debug().Msgf("image downloader: Image from URL %s has already been downloaded", url)
+			return
+		}
 
-	// Download image from URL
+		err := id.downloadImageOnce(url)
+		if err == nil {
+			return
+		}
+
+		if attempt == imageDownloadMaxAttempts {
+			id.logger.Error().Err(err).Msgf("image downloader: Failed to download image from URL %s after %d attempts", url, imageDownloadMaxAttempts)
+			return
+		}
+
+		id.logger.Warn().Err(err).Msgf("image downloader: Failed to download image from URL %s, retrying (%d/%d)", url, attempt, imageDownloadMaxAttempts)
+		select {
+		case <-time.After(imageDownloadRetryDelay * time.Duration(attempt)):
+		case <-id.cancelChannel:
+			return
+		}
+	}
+}
+
+func (id *ImageDownloader) downloadImageOnce(url string) error {
 	id.logger.Info().Msgf("image downloader: Downloading image from URL: %s", url)
 
-	imgID := uuid.NewString()
-
-	// Download the image
-	resp, err := http.Get(url)
+	resp, err := imageDownloadClient.Get(url)
 	if err != nil {
-		id.logger.Error().Err(err).Msgf("image downloader: Failed to download image from URL %s", url)
-		return
+		return err
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("unexpected status %s", resp.Status)
+	}
+
 	buf, err := io.ReadAll(resp.Body)
 	if err != nil {
-		id.logger.Error().Err(err).Msgf("image downloader: Failed to read image data from URL %s", url)
-		return
+		return err
 	}
 
-	// Get the image format
 	_, _, format, err := util.DetectImageFormatAndDimensions(buf, url)
 	if err != nil {
-		id.logger.Error().Err(err).Msgf("image downloader: Failed to decode image format from URL %s", url)
-		return
+		return err
 	}
 
-	// Create the file
+	imgID := uuid.NewString()
 	filePath := filepath.Join(id.downloadDir, imgID+"."+format)
-	file, err := os.Create(filePath)
-	if err != nil {
-		id.logger.Error().Err(err).Msgf("image downloader: Failed to create file for image %s", imgID)
-		return
-	}
-	defer file.Close()
-
-	// Copy the image data to the file
-	_, err = io.Copy(file, bytes.NewReader(buf))
-	if err != nil {
-		id.logger.Error().Err(err).Msgf("image downloader: Failed to write image data to file for image from %s", url)
-		return
+	if err := os.WriteFile(filePath, buf, 0644); err != nil {
+		return err
 	}
 
-	// Update registry
 	id.registryMu.Lock()
 	id.registry.addUrl(imgID, url, format)
 	id.registryMu.Unlock()
 
-	return
+	return nil
+}
+
+// isDownloaded reports whether the URL is registered and its file still exists.
+// Missing files are removed from the registry so they are retried.
+func (id *ImageDownloader) isDownloaded(url string) bool {
+	id.registryMu.Lock()
+	defer id.registryMu.Unlock()
+
+	imgID, ok := id.registry.content.UrlToId[url]
+	if !ok {
+		return false
+	}
+
+	ext := id.registry.content.IdToExt[imgID]
+	if ext == "" {
+		return false
+	}
+
+	info, err := os.Stat(filepath.Join(id.downloadDir, imgID+"."+ext))
+	if err == nil && info.Size() > 0 {
+		return true
+	}
+
+	delete(id.registry.content.UrlToId, url)
+	delete(id.registry.content.IdToUrl, imgID)
+	delete(id.registry.content.IdToExt, imgID)
+	return false
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -310,11 +345,16 @@ func (r *Registry) setup() (err error) {
 	}
 
 	if r.content == nil {
-		r.content = &RegistryContent{
-			UrlToId: make(map[string]string),
-			IdToUrl: make(map[string]string),
-			IdToExt: make(map[string]string),
-		}
+		r.content = &RegistryContent{}
+	}
+	if r.content.UrlToId == nil {
+		r.content.UrlToId = make(map[string]string)
+	}
+	if r.content.IdToUrl == nil {
+		r.content.IdToUrl = make(map[string]string)
+	}
+	if r.content.IdToExt == nil {
+		r.content.IdToExt = make(map[string]string)
 	}
 
 	return nil
@@ -329,51 +369,29 @@ func (r *Registry) save(urls []string) (err error) {
 		err = fmt.Errorf("image downloader: Failed to save registry content")
 	})
 
-	// Verify all images have been downloaded
-	allDownloaded := true
+	missing := 0
 	for _, url := range urls {
 		if url == "" {
 			continue
 		}
 		if _, ok := r.content.UrlToId[url]; !ok {
-			allDownloaded = false
-			break
+			missing++
 		}
-	}
-
-	if !allDownloaded {
-		// Clean up downloaded images
-		go func() {
-			r.logger.Error().Msg("image downloader: Not all images have been downloaded, aborting")
-			// Read the directory
-			files, err := os.ReadDir(r.downloadDir)
-			if err != nil {
-				r.logger.Error().Err(err).Msg("image downloader: Failed to abort")
-				return
-			}
-			// Delete all files that have been downloaded (are in the registry)
-			for _, file := range files {
-				fileNameWithoutExt := file.Name()[:len(file.Name())-len(filepath.Ext(file.Name()))]
-				if url, ok := r.content.IdToUrl[fileNameWithoutExt]; ok && slices.Contains(urls, url) {
-					err = os.Remove(filepath.Join(r.downloadDir, file.Name()))
-					if err != nil {
-						r.logger.Error().Err(err).Msgf("image downloader: Failed to delete file %s", file.Name())
-					}
-				}
-			}
-		}()
-		return fmt.Errorf("image downloader: Not all images have been downloaded, operation aborted")
 	}
 
 	data, err := json.Marshal(r.content)
 	if err != nil {
 		r.logger.Error().Err(err).Msg("image downloader: Failed to marshal registry content")
+		return err
 	}
-	// Overwrite the registry file
-	err = os.WriteFile(r.registryPath, data, 0644)
-	if err != nil {
+	// Persist successful downloads so only failed images are retried next time.
+	if err := os.WriteFile(r.registryPath, data, 0644); err != nil {
 		r.logger.Error().Err(err).Msg("image downloader: Failed to write registry content")
 		return err
+	}
+
+	if missing > 0 {
+		return fmt.Errorf("image downloader: %d image(s) could not be downloaded", missing)
 	}
 
 	return nil

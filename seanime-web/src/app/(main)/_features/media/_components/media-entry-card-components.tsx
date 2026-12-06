@@ -67,7 +67,7 @@ function MediaEntryCardImage(props: MediaEntryCardImageProps) {
             <SeaImage
                 ref={imageRef}
                 {...rest}
-                src={src}
+                src={src || "/no-cover.png"}
                 decoding="async"
                 onLoad={(event) => {
                     setLoaded("loaded")

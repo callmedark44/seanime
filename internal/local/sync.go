@@ -489,6 +489,7 @@ func (q *Syncer) runDiffs(
 			LocalFiles:      localFiles,
 			TrackedAnime:    trackedAnimeMap,
 			Snapshots:       trackedAnimeSnapshotMap,
+			AssetsDir:       q.manager.localAssetsDir,
 		})
 		wg.Done()
 		//q.manager.logger.Trace().Msg("local manager: Finished getting anime diffs")
@@ -503,6 +504,7 @@ func (q *Syncer) runDiffs(
 			DownloadedChapterContainers: downloadedChapterContainers,
 			TrackedManga:                trackedMangaMap,
 			Snapshots:                   trackedMangaSnapshotMap,
+			AssetsDir:                   q.manager.localAssetsDir,
 		})
 		wg.Done()
 		//q.manager.logger.Trace().Msg("local manager: Finished getting manga diffs")

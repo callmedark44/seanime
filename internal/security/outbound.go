@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
+	"seanime/internal/util/netproxy"
 	"strings"
 	"time"
 )
@@ -38,6 +40,11 @@ func ValidateOutboundUrlAlways(rawURL string) error {
 		if isPrivateNetworkAddr(addr) {
 			return fmt.Errorf("private network access denied: host '%s' is not reachable from strict mode", host)
 		}
+		return nil
+	}
+
+	// A proxy resolves hostnames remotely, so local fake-IP DNS must not block outbound URLs.
+	if proxy, _ := netproxy.Func(&http.Request{URL: parsed}); proxy != nil {
 		return nil
 	}
 

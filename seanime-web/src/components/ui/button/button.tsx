@@ -128,8 +128,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>((props, r
                 }),
                 !hasCustomAnimation && (
                     isIconButton
-                        ? "transition-all duration-150 ease-[cubic-bezier(0.25,1,0.5,1)] motion-safe:hover:scale-[1.04] motion-safe:active:scale-[0.96]"
-                        : "transition-all duration-150 ease-[cubic-bezier(0.25,1,0.5,1)] motion-safe:hover:scale-[1.01] motion-safe:active:scale-[0.98]"
+                        ? "transition-all duration-150 [transition-timing-function:cubic-bezier(0.25,1,0.5,1)] motion-safe:hover:scale-[1.04] motion-safe:active:scale-[0.96]"
+                        : "transition-all duration-150 [transition-timing-function:cubic-bezier(0.25,1,0.5,1)] motion-safe:hover:scale-[1.01] motion-safe:active:scale-[0.98]"
                 ),
                 className,
             )}

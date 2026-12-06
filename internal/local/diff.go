@@ -2,11 +2,14 @@ package local
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"seanime/internal/api/anilist"
 	hibikemanga "seanime/internal/extension/hibike/manga"
 	"seanime/internal/library/anime"
 	"seanime/internal/manga"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog"
@@ -42,6 +45,7 @@ type GetAnimeDiffOptions struct {
 	LocalFiles      []*anime.LocalFile
 	TrackedAnime    map[int]*TrackedMedia
 	Snapshots       map[int]*AnimeSnapshot
+	AssetsDir       string
 }
 
 type AnimeDiffResult struct {
@@ -94,6 +98,16 @@ func (d *Diff) GetAnimeDiffs(opts GetAnimeDiffOptions) map[int]*AnimeDiffResult 
 				changedMap[_entry.GetMedia().GetID()] = &AnimeDiffResult{
 					AnimeEntry: _entry,
 					DiffType:   DiffTypeMissing,
+				}
+				continue // Go to the next anime
+			}
+
+			if opts.AssetsDir != "" && hasMissingAnimeImages(opts.AssetsDir, snapshot) {
+				d.Logger.Trace().Msgf("local manager: Diff > Anime %d is missing image files", _entry.GetMedia().GetID())
+				changedMap[_entry.GetMedia().GetID()] = &AnimeDiffResult{
+					AnimeEntry:    _entry,
+					AnimeSnapshot: snapshot,
+					DiffType:      DiffTypeMissing,
 				}
 				continue // Go to the next anime
 			}
@@ -155,6 +169,7 @@ type GetMangaDiffOptions struct {
 	DownloadedChapterContainers []*manga.ChapterContainer
 	TrackedManga                map[int]*TrackedMedia
 	Snapshots                   map[int]*MangaSnapshot
+	AssetsDir                   string
 }
 
 type MangaDiffResult struct {
@@ -204,6 +219,16 @@ func (d *Diff) GetMangaDiffs(opts GetMangaDiffOptions) map[int]*MangaDiffResult 
 				changedMap[_entry.GetMedia().GetID()] = &MangaDiffResult{
 					MangaEntry: _entry,
 					DiffType:   DiffTypeMissing,
+				}
+				continue // Go to the next manga
+			}
+
+			if opts.AssetsDir != "" && hasMissingMangaImages(opts.AssetsDir, snapshot) {
+				d.Logger.Trace().Msgf("local manager: Diff > Manga %d is missing image files", _entry.GetMedia().GetID())
+				changedMap[_entry.GetMedia().GetID()] = &MangaDiffResult{
+					MangaEntry:    _entry,
+					MangaSnapshot: snapshot,
+					DiffType:      DiffTypeMissing,
 				}
 				continue // Go to the next manga
 			}
@@ -294,6 +319,32 @@ func GetMangaReferenceKey(bManga *anilist.BaseManga, dcc []*manga.ChapterContain
 	}
 
 	return fmt.Sprintf("%d-%s", bManga.ID, k)
+}
+
+func hasMissingAnimeImages(assetsDir string, snapshot *AnimeSnapshot) bool {
+	if hasMissingImageFile(assetsDir, snapshot.MediaId, snapshot.BannerImagePath) ||
+		hasMissingImageFile(assetsDir, snapshot.MediaId, snapshot.CoverImagePath) {
+		return true
+	}
+	for _, path := range snapshot.EpisodeImagePaths {
+		if hasMissingImageFile(assetsDir, snapshot.MediaId, path) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasMissingMangaImages(assetsDir string, snapshot *MangaSnapshot) bool {
+	return hasMissingImageFile(assetsDir, snapshot.MediaId, snapshot.BannerImagePath) ||
+		hasMissingImageFile(assetsDir, snapshot.MediaId, snapshot.CoverImagePath)
+}
+
+func hasMissingImageFile(assetsDir string, mediaID int, filename string) bool {
+	if filename == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(assetsDir, strconv.Itoa(mediaID), filename))
+	return err != nil || info.Size() == 0
 }
 
 func GetAnimeListDataKey(entry *anilist.AnimeListEntry) string {

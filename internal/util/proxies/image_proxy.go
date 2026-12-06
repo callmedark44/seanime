@@ -287,7 +287,7 @@ func (ip *ImageProxy) ProxyImage(c echo.Context) (err error) {
 		return c.String(echo.ErrBadRequest.Code, "No URL provided")
 	}
 
-	if err := security.ValidateOutboundUrl(url); err != nil {
+	if err := security.ValidateOutboundUrlAlways(url); err != nil {
 		return c.String(http.StatusForbidden, err.Error())
 	}
 

@@ -113,6 +113,8 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
     const { selectMediaAndOpenEditor } = usePlaylistEditorManager()
 
     const mediaId = media.id
+    const coverImage = media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || media.bannerImage || ""
+    const bannerImage = media.bannerImage || coverImage
     const mediaEpisodes = (media as AL_BaseAnime)?.episodes
     const mediaChapters = (media as AL_BaseManga)?.chapters
     const mediaIsAdult = media?.isAdult
@@ -288,7 +290,7 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
                     <MediaEntryCardHoverPopup
                         onMouseEnter={onPopupMouseEnter}
                         onMouseLeave={onPopupMouseLeave}
-                        coverImage={media.bannerImage || media.coverImage?.extraLarge || ""}
+                        coverImage={bannerImage}
                         shouldRenderPopup={shouldRenderPopup}
                     >
 
@@ -304,7 +306,7 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
                                 forceShowProgress={type === "anime" && !!progressTotal}
                                 showTrailer={showTrailer}
                                 disableAnimeCardTrailers={serverStatus?.settings?.library?.disableAnimeCardTrailers}
-                                bannerImage={media.bannerImage || media.coverImage?.extraLarge}
+                                bannerImage={bannerImage}
                                 isAdult={media.isAdult}
                                 blurAdultContent={serverStatus?.settings?.anilist?.blurAdultContent}
                                 link={link}
@@ -416,7 +418,7 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
                 progress={listData?.progress}
                 progressTotal={progressTotal}
                 startDate={media.startDate}
-                bannerImage={media.coverImage?.extraLarge || ""}
+                bannerImage={coverImage}
                 isAdult={media.isAdult}
                 showLibraryBadge={showLibraryBadge}
                 blurAdultContent={serverStatus?.settings?.anilist?.blurAdultContent}
