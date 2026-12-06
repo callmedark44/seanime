@@ -23,8 +23,10 @@ var (
 
 type (
 	playbackTorrent struct {
-		Torrent *torrent.Torrent
-		File    *torrent.File
+		Torrent           *torrent.Torrent
+		File              *torrent.File
+		AnimeTorrent      *hibiketorrent.AnimeTorrent
+		BatchEpisodeFiles *hibiketorrent.BatchEpisodeFiles
 	}
 )
 
@@ -86,8 +88,10 @@ func (r *Repository) findBestTorrent(ctx context.Context, media *anilist.Complet
 	r.setPriorityDownloadStrategy(result.Torrent, result.File)
 
 	ret = &playbackTorrent{
-		Torrent: result.Torrent,
-		File:    result.File,
+		Torrent:           result.Torrent,
+		File:              result.File,
+		AnimeTorrent:      result.OriginalTorrent,
+		BatchEpisodeFiles: result.BatchEpisodeFiles,
 	}
 
 	return ret, nil
@@ -119,8 +123,9 @@ func (r *Repository) findBestTorrentFromManualSelection(ctx context.Context, t *
 		r.logger.Debug().Msgf("torrentstream: Found single file torrent: %s", tFile.DisplayPath())
 
 		return &playbackTorrent{
-			Torrent: selectedTorrent,
-			File:    tFile,
+			Torrent:      selectedTorrent,
+			File:         tFile,
+			AnimeTorrent: t,
 		}, nil
 	}
 
@@ -195,9 +200,52 @@ func (r *Repository) findBestTorrentFromManualSelection(ctx context.Context, t *
 	r.setPriorityDownloadStrategy(selectedTorrent, tFile)
 
 	ret := &playbackTorrent{
-		Torrent: selectedTorrent,
-		File:    selectedTorrent.Files()[fileIndex],
+		Torrent:      selectedTorrent,
+		File:         selectedTorrent.Files()[fileIndex],
+		AnimeTorrent: t,
 	}
 
 	return ret, nil
+}
+
+// findTorrentFromBatchHistory reuses a saved batch torrent when it contains the requested episode.
+// It returns nil without an error when there is no usable history entry, so callers can fall back to search.
+func (r *Repository) findTorrentFromBatchHistory(ctx context.Context, media *anilist.CompleteAnime, opts *StartStreamOptions) *playbackTorrent {
+	history := r.GetBatchHistory(opts.MediaId)
+	if history == nil || history.Torrent == nil || history.BatchEpisodeFiles == nil {
+		return nil
+	}
+
+	var fileIndex *int
+	for _, file := range history.BatchEpisodeFiles.Files {
+		if file == nil || file.EpisodeNumber <= 0 {
+			continue
+		}
+		if file.EpisodeNumber == opts.EpisodeNumber {
+			idx := file.Index
+			fileIndex = &idx
+			break
+		}
+	}
+	if fileIndex == nil {
+		return nil
+	}
+
+	torrent := history.Torrent
+	if !torrent.IsBatch {
+		copy := *torrent
+		copy.IsBatch = true
+		torrent = &copy
+	}
+
+	r.logger.Info().Str("torrent", torrent.Name).Int("episode", opts.EpisodeNumber).Msg("torrentstream: Reusing batch history torrent")
+	ret, err := r.findBestTorrentFromManualSelection(ctx, torrent, media, opts.AniDBEpisode, fileIndex)
+	if err != nil {
+		r.logger.Warn().Err(err).Msg("torrentstream: Failed to reuse batch history, falling back to search")
+		return nil
+	}
+	if ret != nil {
+		ret.AnimeTorrent = torrent
+	}
+	return ret
 }

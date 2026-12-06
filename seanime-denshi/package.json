@@ -152,7 +152,7 @@
       "deleteAppDataOnUninstall": true,
       "shortcutName": "Seanime Denshi",
       "artifactName": "seanime-denshi-${version}_Windows_${arch}.${ext}",
-      "perMachine": true
+      "perMachine": false
     },
     "directories": {
       "buildResources": "assets",

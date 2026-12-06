@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -36,13 +37,44 @@ type FileStreamReader interface {
 	io.ReadSeekCloser
 }
 
+func GetFileStreamCacheDir() string {
+	return filepath.Join(os.TempDir(), "seanime", "filestream")
+}
+
+// CleanupFileStreamCache removes cache files left behind by a killed server.
+// It must only be called before any FileStream is created.
+func CleanupFileStreamCache() error {
+	dir := GetFileStreamCacheDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, entry.Name()))
+	}
+
+	return nil
+}
+
 // NewFileStream creates a new FileStream instance with a temporary file
 func NewFileStream(ctx context.Context, logger *zerolog.Logger, contentLength int64) (*FileStream, error) {
 	if ctx == nil {
 		return nil, errors.New("context is required")
 	}
 
-	file, err := os.CreateTemp("", "filestream_*.tmp")
+	cacheDir := GetFileStreamCacheDir()
+	if err := os.MkdirAll(cacheDir, 0755); err != nil {
+		return nil, err
+	}
+
+	file, err := os.CreateTemp(cacheDir, "filestream_*.tmp")
 	if err != nil {
 		return nil, err
 	}

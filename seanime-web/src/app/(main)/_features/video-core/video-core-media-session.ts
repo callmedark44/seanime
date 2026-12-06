@@ -92,11 +92,7 @@ export class VideoCoreMediaSessionManager {
             navigator.mediaSession.setActionHandler(action, null)
         }
 
-        navigator.mediaSession.metadata = new MediaMetadata({
-            title: "",
-            artist: "",
-            artwork: [],
-        })
+        navigator.mediaSession.metadata = null
 
         if ("setPositionState" in navigator.mediaSession) {
             navigator.mediaSession.setPositionState()

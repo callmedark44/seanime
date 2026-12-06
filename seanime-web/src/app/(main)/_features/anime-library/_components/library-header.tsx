@@ -9,7 +9,7 @@ import { __isDesktop__ } from "@/types/constants"
 import { atom, useAtomValue } from "jotai"
 import { useSetAtom } from "jotai/react"
 import { AnimatePresence, motion } from "motion/react"
-import React, { useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { useWindowScroll } from "react-use"
 
 export const __libraryHeaderImageAtom = atom<{ bannerImage?: string | null, episodeImage?: string | null } | null>({
@@ -25,7 +25,6 @@ export function LibraryHeader({ list }: { list: Anime_Episode[] }) {
 
     const image = useAtomValue(__libraryHeaderImageAtom)
     const [actualImage, setActualImage] = useState<string | null>(null)
-    const [prevImage, setPrevImage] = useState<string | null>(null)
     const [dimmed, setDimmed] = useState(false)
 
     const setHeaderEpisode = useSetAtom(__libraryHeaderEpisodeAtom)
@@ -39,31 +38,11 @@ export function LibraryHeader({ list }: { list: Anime_Episode[] }) {
         ts.mediaPageBannerType === ThemeMediaPageBannerType.Blur
 
     useEffect(() => {
-        if (image != actualImage) {
-            if (actualImage === null) {
-                setActualImage(bannerImage)
-            } else {
-                setActualImage(null)
-            }
-        }
-    }, [image])
-
-    React.useLayoutEffect(() => {
-        const t = setTimeout(() => {
-            if (image != actualImage) {
-                setActualImage(bannerImage)
-                setHeaderEpisode(list.find(ep => ep.baseAnime?.bannerImage === image?.episodeImage || ep.baseAnime?.coverImage?.extraLarge === image?.episodeImage || ep.episodeMetadata?.image === image?.episodeImage) || null)
-            }
-        }, 600)
-
-        return () => {
-            clearTimeout(t)
-        }
-    }, [image])
+        setActualImage(bannerImage || null)
+    }, [bannerImage])
 
     useEffect(() => {
         if (actualImage) {
-            setPrevImage(actualImage)
             setHeaderEpisode(list.find(ep => ep.baseAnime?.bannerImage === actualImage || ep.baseAnime?.coverImage?.extraLarge === actualImage || ep.episodeMetadata?.image === actualImage) || null)
         }
     }, [actualImage])
@@ -125,11 +104,12 @@ export function LibraryHeader({ list }: { list: Anime_Episode[] }) {
                     {/*<div*/}
                     {/*    className="LIB_HEADER_TOP_FADE w-full absolute z-[2] top-0 h-[10rem] opacity-20 bg-gradient-to-b from-[var(--background)] to-transparent via"*/}
                     {/*/>*/}
-                    <AnimatePresence>
+                    <AnimatePresence initial={false}>
                         {!!actualImage && (
                             <motion.div
-                                key="library-header-banner-image-container"
+                                key={actualImage}
                                 data-library-header-image-container
+                                className="absolute inset-0"
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0.4 }}
@@ -137,7 +117,7 @@ export function LibraryHeader({ list }: { list: Anime_Episode[] }) {
                             >
                                 <MotionImage
                                     data-library-header-banner-image
-                                    src={getImageUrl(actualImage || prevImage!)}
+                                    src={getImageUrl(actualImage)}
                                     alt="banner image"
                                     fill
                                     quality={100}
@@ -159,24 +139,6 @@ export function LibraryHeader({ list }: { list: Anime_Episode[] }) {
                             </motion.div>
                         )}
                     </AnimatePresence>
-                    {/* {prevImage && <MotionImage
-                     data-library-header-banner-previous-image
-                     src={getImageUrl(actualImage || prevImage!)}
-                     alt="banner image"
-                     fill
-                     quality={100}
-                     priority
-                     sizes="100vw"
-                     className={cn(
-                     "object-cover object-center z-[1] opacity-50 transition-opacity scroll-locked-offset",
-                     (shouldHideBanner || shouldBlurBanner) && "opacity-15",
-                     { "opacity-5": dimmed },
-                     )}
-                     initial={{ scale: 1, y: 0 }}
-                     animate={{ scale: Math.min(1 + y * 0.0002, 1.03), y: Math.max(y * -0.9, -10) }}
-                     exit={{ scale: 1, y: 0 }}
-                     transition={{ duration: 0.6, ease: "easeOut" }}
-                     />} */}
                     <div
                         data-library-header-banner-bottom-gradient
                         className="LIB_HEADER_IMG_BOTTOM_FADE w-full z-[2] absolute bottom-0 h-[20rem] lg:h-[15rem] bg-gradient-to-t from-[--background] lg:via-opacity-50 lg:via-10% to-transparent"

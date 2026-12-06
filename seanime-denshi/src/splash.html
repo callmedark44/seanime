@@ -24,6 +24,24 @@
             -webkit-app-region: drag;
         }
 
+        html.linux,
+        html.linux body {
+            background: transparent;
+        }
+
+        html.linux body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: #070707;
+            border-radius: 24px;
+        }
+
+        html.linux .bg {
+            border-radius: 24px;
+            overflow: hidden;
+        }
+
         .bg {
             position: fixed;
             inset: 0;
@@ -124,7 +142,9 @@
 </main>
 <div class="version" id="version"></div>
 <script>
-    const version = new URLSearchParams(location.search).get("version")
+    const params = new URLSearchParams(location.search)
+    if (params.get("platform") === "linux") document.documentElement.classList.add("linux")
+    const version = params.get("version")
     if (version) document.getElementById("version").textContent = "v" + version
     
     if (Date.now() < new Date(2026, 10, 27).getTime()) document.body.classList.add("event")

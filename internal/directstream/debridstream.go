@@ -51,6 +51,8 @@ type PlayDebridStreamOptions struct {
 	UserAgent    string
 	ClientId     string
 	AutoSelect   bool
+	// RefreshStreamUrl fetches a fresh provider download URL after the CDN rate limits a request.
+	RefreshStreamUrl func() (string, error)
 }
 
 // PlayDebridStream is used by a module to load a new debrid stream.
@@ -73,8 +75,9 @@ func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts Pl
 	stream := &DebridStream{
 		torrent: opts.Torrent,
 		httpBaseStream: httpBaseStream{
-			streamUrl: opts.StreamUrl,
-			filepath:  filepath,
+			streamUrl:        opts.StreamUrl,
+			refreshStreamUrl: opts.RefreshStreamUrl,
+			filepath:         filepath,
 			BaseStream: BaseStream{
 				manager:               m,
 				logger:                m.Logger,

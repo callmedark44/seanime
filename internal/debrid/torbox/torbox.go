@@ -307,6 +307,7 @@ func (t *TorBox) GetTorrentStreamUrl(ctx context.Context, opts debrid.StreamTorr
 		}()
 
 		var errRetries int
+		var downloadUrlRetries int
 
 		checkTorrentReady := func() (string, bool, bool, error) {
 			torrent, _err := t.GetTorrent(opts.ID)
@@ -331,9 +332,14 @@ func (t *TorBox) GetTorrentStreamUrl(ctx context.Context, opts debrid.StreamTorr
 					FileId: opts.FileId,
 				})
 				if dErr != nil {
+					downloadUrlRetries++
+					if downloadUrlRetries >= 20 {
+						return "", false, false, fmt.Errorf("torbox: Failed to get download URL: %w", dErr)
+					}
 					t.logger.Warn().Err(dErr).Msg("torbox: Failed to get download URL, retrying...")
 					return "", true, false, nil
 				}
+				downloadUrlRetries = 0
 
 				return downloadUrl, true, true, nil
 			}

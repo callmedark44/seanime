@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from "@/api/generated/endpoints"
 import { AL_ListAnime, AL_ListManga } from "@/api/generated/types"
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
 import { __advancedSearch_getValue, __advancedSearch_paramsAtom } from "@/app/(main)/search/_lib/advanced-search.atoms"
+import { getTitleSearchVariants } from "@/app/(main)/search/_lib/advanced-search-variants"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { useAtomValue } from "jotai/react"
 import React from "react"
@@ -11,36 +12,55 @@ export function useAnilistAdvancedSearch() {
 
     const params = useAtomValue(__advancedSearch_paramsAtom)
     const password = useAtomValue(serverAuthTokenAtom)
+    const animeSearchRef = React.useRef<{ title: string | null, search: string | undefined } | null>(null)
+    const mangaSearchRef = React.useRef<{ title: string | null, search: string | undefined } | null>(null)
 
     const { isLoading: isLoading1, data: data1, fetchNextPage: fetchNextPage1, hasNextPage: hasNextPage1 } = useInfiniteQuery({
         queryKey: ["advanced-search-anime", params],
         initialPageParam: 1,
         queryFn: async ({ pageParam }) => {
-            const variables = {
-                page: pageParam,
-                perPage: 48,
-                format: __advancedSearch_getValue(params.format)?.toUpperCase(),
-                search: (params.title === null || params.title === "") ? undefined : params.title,
-                genres: __advancedSearch_getValue(params.genre),
-                tags: __advancedSearch_getValue(params.tags),
-                season: __advancedSearch_getValue(params.season),
-                seasonYear: __advancedSearch_getValue(params.year),
-                averageScore_greater: __advancedSearch_getValue(params.minScore) !== undefined
-                    ? __advancedSearch_getValue(params.minScore)
-                    : undefined,
-                sort: (params.title?.length && params.title.length > 0) ? ["SEARCH_MATCH",
-                    ...(__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"])] : (__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"]),
-                status: params.sorting?.includes("START_DATE_DESC") ? (__advancedSearch_getValue(params.status)
-                    ?.filter((n: string) => n !== "NOT_YET_RELEASED") || ["FINISHED", "RELEASING"]) : __advancedSearch_getValue(params.status),
-                isAdult: params.isAdult,
+            const searchVariants = pageParam === 1
+                ? getTitleSearchVariants(params.title)
+                : [animeSearchRef.current?.title === params.title ? animeSearchRef.current.search : params.title || undefined]
+
+            let lastPage: AL_ListAnime | undefined
+
+            for (const search of searchVariants) {
+                const variables = {
+                    page: pageParam,
+                    perPage: 48,
+                    format: __advancedSearch_getValue(params.format)?.toUpperCase(),
+                    search,
+                    genres: __advancedSearch_getValue(params.genre),
+                    tags: __advancedSearch_getValue(params.tags),
+                    season: __advancedSearch_getValue(params.season),
+                    seasonYear: __advancedSearch_getValue(params.year),
+                    averageScore_greater: __advancedSearch_getValue(params.minScore) !== undefined
+                        ? __advancedSearch_getValue(params.minScore)
+                        : undefined,
+                    sort: (params.title?.length && params.title.length > 0) ? ["SEARCH_MATCH",
+                        ...(__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"])] : (__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"]),
+                    status: params.sorting?.includes("START_DATE_DESC") ? (__advancedSearch_getValue(params.status)
+                        ?.filter((n: string) => n !== "NOT_YET_RELEASED") || ["FINISHED", "RELEASING"]) : __advancedSearch_getValue(params.status),
+                    isAdult: params.isAdult,
+                }
+
+                lastPage = await buildSeaQuery<AL_ListAnime>({
+                    endpoint: API_ENDPOINTS.ANILIST.AnilistListAnime.endpoint,
+                    method: "POST",
+                    data: variables,
+                    password: password,
+                })
+
+                if (lastPage?.Page?.media?.length) {
+                    if (pageParam === 1) {
+                        animeSearchRef.current = { title: params.title, search }
+                    }
+                    break
+                }
             }
 
-            return buildSeaQuery<AL_ListAnime>({
-                endpoint: API_ENDPOINTS.ANILIST.AnilistListAnime.endpoint,
-                method: "POST",
-                data: variables,
-                password: password,
-            })
+            return lastPage
         },
         getNextPageParam: (lastPage, pages) => {
             const curr = lastPage?.Page?.pageInfo?.currentPage
@@ -57,31 +77,48 @@ export function useAnilistAdvancedSearch() {
         queryKey: ["advanced-search-manga", params],
         initialPageParam: 1,
         queryFn: async ({ pageParam }) => {
-            const variables = {
-                page: pageParam,
-                perPage: 48,
-                search: (params.title === null || params.title === "") ? undefined : params.title,
-                genres: __advancedSearch_getValue(params.genre),
-                tags: __advancedSearch_getValue(params.tags),
-                year: __advancedSearch_getValue(params.year),
-                format: __advancedSearch_getValue(params.format)?.toUpperCase(),
-                averageScore_greater: __advancedSearch_getValue(params.minScore) !== undefined
-                    ? __advancedSearch_getValue(params.minScore)
-                    : undefined,
-                sort: (params.title?.length && params.title.length > 0) ? ["SEARCH_MATCH",
-                    ...(__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"])] : (__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"]),
-                status: params.sorting?.includes("START_DATE_DESC") ? (__advancedSearch_getValue(params.status)
-                    ?.filter((n: string) => n !== "NOT_YET_RELEASED") || ["FINISHED", "RELEASING"]) : __advancedSearch_getValue(params.status),
-                countryOfOrigin: __advancedSearch_getValue(params.countryOfOrigin),
-                isAdult: params.isAdult,
+            const searchVariants = pageParam === 1
+                ? getTitleSearchVariants(params.title)
+                : [mangaSearchRef.current?.title === params.title ? mangaSearchRef.current.search : params.title || undefined]
+
+            let lastPage: AL_ListManga | undefined
+
+            for (const search of searchVariants) {
+                const variables = {
+                    page: pageParam,
+                    perPage: 48,
+                    search,
+                    genres: __advancedSearch_getValue(params.genre),
+                    tags: __advancedSearch_getValue(params.tags),
+                    year: __advancedSearch_getValue(params.year),
+                    format: __advancedSearch_getValue(params.format)?.toUpperCase(),
+                    averageScore_greater: __advancedSearch_getValue(params.minScore) !== undefined
+                        ? __advancedSearch_getValue(params.minScore)
+                        : undefined,
+                    sort: (params.title?.length && params.title.length > 0) ? ["SEARCH_MATCH",
+                        ...(__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"])] : (__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"]),
+                    status: params.sorting?.includes("START_DATE_DESC") ? (__advancedSearch_getValue(params.status)
+                        ?.filter((n: string) => n !== "NOT_YET_RELEASED") || ["FINISHED", "RELEASING"]) : __advancedSearch_getValue(params.status),
+                    countryOfOrigin: __advancedSearch_getValue(params.countryOfOrigin),
+                    isAdult: params.isAdult,
+                }
+
+                lastPage = await buildSeaQuery<AL_ListManga>({
+                    endpoint: API_ENDPOINTS.MANGA.AnilistListManga.endpoint,
+                    method: "POST",
+                    data: variables,
+                    password: password,
+                })
+
+                if (lastPage?.Page?.media?.length) {
+                    if (pageParam === 1) {
+                        mangaSearchRef.current = { title: params.title, search }
+                    }
+                    break
+                }
             }
 
-            return buildSeaQuery<AL_ListManga>({
-                endpoint: API_ENDPOINTS.MANGA.AnilistListManga.endpoint,
-                method: "POST",
-                data: variables,
-                password: password,
-            })
+            return lastPage
         },
         getNextPageParam: (lastPage, pages) => {
             const curr = lastPage?.Page?.pageInfo?.currentPage

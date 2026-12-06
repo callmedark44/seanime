@@ -55,11 +55,15 @@ export function TorrentstreamFileSelectionModal({ entry }: { entry: Anime_Entry 
             currentAniDBEpisode: torrentSearchStreamEpisode.aniDBEpisode,
         }
         log.info("Saving torrent for auto play", { batchFiles })
-        setAutoPlayTorrent(selectedTorrent, entry, batchFiles)
+        const isMultiFileTorrent = (filePreviews?.length || 0) > 1
+        const streamTorrent = isMultiFileTorrent && !selectedTorrent.isBatch
+            ? { ...selectedTorrent, isBatch: true }
+            : selectedTorrent
+        setAutoPlayTorrent(streamTorrent, entry, batchFiles)
 
         // start stream
         handleStreamSelection({
-            torrent: selectedTorrent,
+            torrent: streamTorrent,
             mediaId: entry.mediaId,
             aniDBEpisode: torrentSearchStreamEpisode.aniDBEpisode,
             episodeNumber: torrentSearchStreamEpisode.episodeNumber,
@@ -136,6 +140,7 @@ export function TorrentstreamFileSelectionModal({ entry }: { entry: Anime_Entry 
                         <AppLayoutStack className="pb-0">
 
                             <ScrollArea
+                                data-vaul-no-drag
                                 viewportRef={scrollRef}
                                 className="h-[80dvh] lg:h-[60dvh] overflow-y-auto p-4 border rounded-[--radius-md]"
                             >

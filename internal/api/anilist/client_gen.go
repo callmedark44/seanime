@@ -9417,18 +9417,31 @@ const UpdateMediaListEntryDocument = `mutation UpdateMediaListEntry ($mediaId: I
 }
 `
 
+// UpdateMediaListEntryDocumentWithoutScoreRaw omits scoreRaw so AniList does not
+// interpret a nil score as an explicit null (which it rejects).
+const UpdateMediaListEntryDocumentWithoutScoreRaw = `mutation UpdateMediaListEntry ($mediaId: Int, $status: MediaListStatus, $progress: Int, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) {
+	SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, startedAt: $startedAt, completedAt: $completedAt) {
+		id
+	}
+}
+`
+
 func (c *Client) UpdateMediaListEntry(ctx context.Context, mediaID *int, status *MediaListStatus, scoreRaw *int, progress *int, startedAt *FuzzyDateInput, completedAt *FuzzyDateInput, interceptors ...clientv2.RequestInterceptor) (*UpdateMediaListEntry, error) {
 	vars := map[string]any{
 		"mediaId":     mediaID,
 		"status":      status,
-		"scoreRaw":    scoreRaw,
 		"progress":    progress,
 		"startedAt":   startedAt,
 		"completedAt": completedAt,
 	}
+	document := UpdateMediaListEntryDocumentWithoutScoreRaw
+	if scoreRaw != nil {
+		vars["scoreRaw"] = scoreRaw
+		document = UpdateMediaListEntryDocument
+	}
 
 	var res UpdateMediaListEntry
-	if err := c.Client.Post(ctx, "UpdateMediaListEntry", UpdateMediaListEntryDocument, &res, vars, interceptors...); err != nil {
+	if err := c.Client.Post(ctx, "UpdateMediaListEntry", document, &res, vars, interceptors...); err != nil {
 		if c.Client.ParseDataWhenErrors {
 			return &res, err
 		}

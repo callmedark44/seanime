@@ -227,7 +227,10 @@ func (r *Repository) StartStream(ctx context.Context, opts *StartStreamOptions) 
 	//
 	if !usedPreparedStream {
 		if opts.AutoSelect {
-			torrentToStream, err = r.findBestTorrent(ctx, media, aniDbEpisode, episodeNumber)
+			torrentToStream = r.findTorrentFromBatchHistory(ctx, media, opts)
+			if torrentToStream == nil {
+				torrentToStream, err = r.findBestTorrent(ctx, media, aniDbEpisode, episodeNumber)
+			}
 			if err != nil {
 				if r.isStaleStartError(err, requestId) {
 					return nil
@@ -298,9 +301,24 @@ func (r *Repository) StartStream(ctx context.Context, opts *StartStreamOptions) 
 	r.sendStateEvent(eventLoading, TLSStateSendingStreamToMediaPlayer)
 
 	go func() {
-		// Add the torrent to the history if it is a batch & manually selected
-		if len(r.client.currentTorrent.MustGet().Files()) > 1 && opts.Torrent != nil && opts.Torrent.IsBatch {
-			r.AddBatchHistory(opts.MediaId, opts.Torrent, opts.BatchEpisodeFiles) // ran in goroutine
+		// Add multi-file torrents to the history so the next episode can reuse them
+		if len(r.client.currentTorrent.MustGet().Files()) > 1 {
+			historyTorrent := torrentToStream.AnimeTorrent
+			if historyTorrent == nil {
+				historyTorrent = opts.Torrent
+			}
+			if historyTorrent != nil {
+				if !historyTorrent.IsBatch {
+					copy := *historyTorrent
+					copy.IsBatch = true
+					historyTorrent = &copy
+				}
+				batchFiles := opts.BatchEpisodeFiles
+				if batchFiles == nil && torrentToStream != nil {
+					batchFiles = torrentToStream.BatchEpisodeFiles
+				}
+				r.AddBatchHistory(opts.MediaId, historyTorrent, batchFiles)
+			}
 		}
 	}()
 
@@ -729,7 +747,10 @@ func (r *Repository) PreloadStream(ctx context.Context, opts *StartStreamOptions
 	// Find best torrent
 	var torrentToStream *playbackTorrent
 	if opts.AutoSelect {
-		torrentToStream, err = r.findBestTorrent(ctx, media, opts.AniDBEpisode, opts.EpisodeNumber)
+		torrentToStream = r.findTorrentFromBatchHistory(ctx, media, opts)
+		if torrentToStream == nil {
+			torrentToStream, err = r.findBestTorrent(ctx, media, opts.AniDBEpisode, opts.EpisodeNumber)
+		}
 		if err != nil {
 			r.logger.Error().Err(err).Msg("torrentstream: Failed to find torrent for preloading")
 			return err

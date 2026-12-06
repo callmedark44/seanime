@@ -157,3 +157,13 @@ contextBridge.exposeInMainWorld(
 
 // Set __isElectronDesktop__ global variable
 contextBridge.exposeInMainWorld('__isElectronDesktop__', true);
+
+if (process.platform === "linux") {
+    const applyElectronLinuxClass = () => document.documentElement?.classList.add("electron-linux")
+    if (document.documentElement) {
+        applyElectronLinuxClass()
+    }
+    else {
+        document.addEventListener("DOMContentLoaded", applyElectronLinuxClass, { once: true })
+    }
+}

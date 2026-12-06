@@ -97,6 +97,13 @@ func (w *Watcher) StartWatching(
 					w.WSEventManager.SendEvent(events.LibraryWatcherFileRemoved, event.Name)
 					onFileAction()
 				}
+				// A rename out of the library (e.g. moving a file to the trash) removes the old path.
+				// Rescan silently so the file is dropped from the library without a "removed" notification.
+				// A rename within the library is re-added under its new path; restoring from the trash emits Create.
+				if event.Op&fsnotify.Rename == fsnotify.Rename {
+					w.Logger.Debug().Msgf("watcher: File renamed or moved: %s", event.Name)
+					onFileAction()
+				}
 
 			case err, ok := <-w.Watcher.Errors:
 				if !ok {

@@ -545,6 +545,12 @@ func (s *StreamManager) startStream(ctx context.Context, opts *StartStreamOption
 				UserAgent:    opts.UserAgent,
 				ClientId:     opts.ClientId,
 				AutoSelect:   false,
+				RefreshStreamUrl: func() (string, error) {
+					return provider.GetTorrentDownloadUrl(debrid.DownloadTorrentOptions{
+						ID:     torrentItemId,
+						FileId: fileId,
+					})
+				},
 			})
 			if err != nil {
 				s.repository.logger.Error().Err(err).Msg("directstream: Failed to prepare new stream")

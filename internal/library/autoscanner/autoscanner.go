@@ -10,6 +10,7 @@ import (
 	"seanime/internal/database/models"
 	"seanime/internal/events"
 	"seanime/internal/library/autodownloader"
+	"seanime/internal/library/filesystem"
 	"seanime/internal/library/scanner"
 	"seanime/internal/library/summary"
 	"seanime/internal/notifier"
@@ -42,6 +43,7 @@ type (
 		scanning            atomic.Bool
 		onRefreshCollection func()
 		animeCollection     *anilist.AnimeCollection
+		pendingStartupScan  bool
 	}
 	NewAutoScannerOptions struct {
 		Database            *db.Database
@@ -83,7 +85,21 @@ func New(opts *NewAutoScannerOptions) *AutoScanner {
 }
 
 func (as *AutoScanner) SetAnimeCollection(ac *anilist.AnimeCollection) {
+	as.mu.Lock()
 	as.animeCollection = ac
+	pending := as.pendingStartupScan
+	as.pendingStartupScan = false
+	as.mu.Unlock()
+
+	if pending {
+		go as.RunIfChanged()
+	}
+}
+
+func (as *AutoScanner) getAnimeCollection() *anilist.AnimeCollection {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return as.animeCollection
 }
 
 // Notify is used to notify the AutoScanner that a file action has occurred.
@@ -223,6 +239,79 @@ func (as *AutoScanner) RunNow() {
 	as.scan()
 }
 
+// RunIfChanged triggers a scan only when the files on disk differ from the stored local files.
+func (as *AutoScanner) RunIfChanged() {
+	changed, err := as.hasLibraryChanged()
+	if err != nil {
+		as.logger.Error().Err(err).Msg("autoscanner: Failed to check for library changes")
+		return
+	}
+	if !changed {
+		as.logger.Debug().Msg("autoscanner: No library changes detected")
+		return
+	}
+
+	as.mu.Lock()
+	if as.animeCollection == nil {
+		as.pendingStartupScan = true
+		as.mu.Unlock()
+		as.logger.Debug().Msg("autoscanner: Waiting for AniList collection before scanning")
+		return
+	}
+	as.mu.Unlock()
+
+	as.scan()
+}
+
+func (as *AutoScanner) hasLibraryChanged() (bool, error) {
+	if as == nil || as.db == nil {
+		return false, nil
+	}
+
+	settings, err := as.db.GetSettings()
+	if err != nil {
+		return false, err
+	}
+	if settings == nil || settings.Library == nil {
+		return false, nil
+	}
+
+	existingLfs, _, err := db_bridge.GetLocalFiles(as.db)
+	if err != nil {
+		return false, err
+	}
+
+	existing := make(map[string]struct{}, len(existingLfs))
+	for _, lf := range existingLfs {
+		existing[lf.GetNormalizedPath()] = struct{}{}
+	}
+
+	disk := make(map[string]struct{})
+	for _, path := range settings.Library.GetLibraryPaths() {
+		if path == "" {
+			continue
+		}
+		paths, err := filesystem.GetMediaFilePathsFromDirS(path)
+		if err != nil {
+			return false, err
+		}
+		for _, p := range paths {
+			disk[util.NormalizePath(p)] = struct{}{}
+		}
+	}
+
+	if len(existing) != len(disk) {
+		return true, nil
+	}
+	for path := range disk {
+		if _, ok := existing[path]; !ok {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
 // scan is used to trigger a scan.
 func (as *AutoScanner) scan() {
 	defer util.HandlePanicInModuleThen("scanner/autoscanner/scan", func() {
@@ -301,7 +390,8 @@ func (as *AutoScanner) scan() {
 		WithShelving:         true,
 		ExistingShelvedFiles: existingShelvedLfs,
 		ConfigAsString:       as.settings.ScannerConfig,
-		AnimeCollection:      as.animeCollection,
+		AnimeCollection:      as.getAnimeCollection(),
+		Incremental:          true,
 	}
 
 	allLfs, err := sc.Scan(context.Background())
@@ -314,7 +404,7 @@ func (as *AutoScanner) scan() {
 		return
 	}
 
-	if as.db != nil && len(allLfs) > 0 {
+	if as.db != nil && (len(allLfs) > 0 || canPersistEmptyLibrary(settings.Library)) {
 		as.logger.Trace().Msg("autoscanner: Updating local files")
 
 		// Insert the local files
@@ -343,11 +433,22 @@ func (as *AutoScanner) scan() {
 	// Refresh the queue
 	go as.autoDownloader.CleanUpDownloadedItems()
 
-	if as.onRefreshCollection != nil {
+	// Only refresh the AniList collection when the scan found new or unmatched files.
+	if as.onRefreshCollection != nil && sc.HasNewFiles() {
 		go as.onRefreshCollection()
 	}
 
 	notifier.GlobalNotifier.Notify(notifier.AutoScanner, "Your library has been scanned.")
 
 	return
+}
+
+// canPersistEmptyLibrary prevents an unmounted or unavailable library path from wiping local files.
+func canPersistEmptyLibrary(library *models.LibrarySettings) bool {
+	for _, path := range library.GetLibraryPaths() {
+		if path != "" && !filesystem.FileExists(path) {
+			return false
+		}
+	}
+	return true
 }

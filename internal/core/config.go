@@ -222,7 +222,7 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 	}
 
 	// Update the config if the version has changed
-	if err := updateVersion(cfg, options); err != nil {
+	if err := updateVersion(cfg, options, logger); err != nil {
 		return nil, err
 	}
 
@@ -452,23 +452,28 @@ func wrapInvalidConfigValue(s string, err error) error {
 	return fmt.Errorf("invalid config value: \"%s\" %w", s, err)
 }
 
-func updateVersion(cfg *Config, opts *ConfigOptions) error {
+func updateVersion(cfg *Config, opts *ConfigOptions, logger *zerolog.Logger) error {
 	defer func() {
 		if r := recover(); r != nil {
 			// Do nothing
 		}
 	}()
 
-	if cfg.Version != constants.Version {
-		for _, f := range opts.OnVersionChange {
-			f(cfg.Version, constants.Version)
-		}
-		cfg.Version = constants.Version
+	if cfg.Version == constants.Version {
+		return nil
 	}
 
+	for _, f := range opts.OnVersionChange {
+		f(cfg.Version, constants.Version)
+	}
+	cfg.Version = constants.Version
 	viper.Set("version", constants.Version)
 
-	return viper.WriteConfig()
+	if err := viper.WriteConfig(); err != nil {
+		logger.Warn().Err(err).Msg("app: Failed to persist config version; continuing with the in-memory config")
+	}
+
+	return nil
 }
 
 func expandEnvironmentValues(cfg *Config) {

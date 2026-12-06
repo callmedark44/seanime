@@ -108,6 +108,13 @@ func NewDownloader(opts *NewDownloaderOptions) *Downloader {
 // Start is called once to start the Chapter downloader 's main goroutine.
 func (d *Downloader) Start() {
 	d.chapterDownloader.Start()
+
+	// Resume chapters left queued from a previous session.
+	_ = d.database.ResetDownloadingChapterDownloadQueueItems()
+	if next, _ := d.database.GetNextChapterDownloadQueueItem(); next != nil {
+		go d.chapterDownloader.Run()
+	}
+
 	go func() {
 		for {
 			select {

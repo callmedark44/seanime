@@ -189,6 +189,10 @@ func (s *AutoSelect) searchFromProvider(
 
 		// Search loop with batch/single fallback
 		var allTorrents []*hibiketorrent.AnimeTorrent
+		var weakBatch []*hibiketorrent.AnimeTorrent
+		triedBatch := false
+		triedSingle := false
+		canFallbackToBatch := canBatchSearch(media, profile)
 
 		for {
 			s.logger.Debug().
@@ -210,9 +214,10 @@ func (s *AutoSelect) searchFromProvider(
 			// error
 			if err != nil {
 				lastSearchErr = err
-				if searchOptions.Batch {
+				if searchOptions.Batch && !triedSingle {
 					// Batch search failed, retry without batch
 					s.logger.Warn().Err(err).Str("provider", provider).Msg("autoselect: Batch search failed, retrying without batch")
+					triedBatch = true
 					searchOptions.Batch = false
 					continue
 				}
@@ -222,10 +227,21 @@ func (s *AutoSelect) searchFromProvider(
 
 			// Handle batch results
 			if searchOptions.Batch {
+				triedBatch = true
 				if data == nil || !s.validateBatchResults(data.Torrents) {
 					s.logger.Warn().Str("provider", provider).Msg("autoselect: Batch results insufficient, retrying without batch")
-					searchOptions.Batch = false
-					continue
+					if data != nil {
+						weakBatch = data.Torrents
+					}
+					if !triedSingle {
+						searchOptions.Batch = false
+						continue
+					}
+					// Single search was already empty: keep the weak batch instead of failing
+					if len(weakBatch) > 0 {
+						allTorrents = append(allTorrents, weakBatch...)
+					}
+					break
 				}
 
 				// Found valid batch, add to results
@@ -245,9 +261,23 @@ func (s *AutoSelect) searchFromProvider(
 				break
 			}
 
+			triedSingle = true
+
 			// Single episode search results
 			if data != nil && len(data.Torrents) > 0 {
 				allTorrents = append(allTorrents, data.Torrents...)
+				break
+			}
+
+			// No single-episode results for a finished show: try batches before giving up
+			if len(weakBatch) > 0 {
+				allTorrents = append(allTorrents, weakBatch...)
+				break
+			}
+			if canFallbackToBatch && !triedBatch {
+				s.logger.Debug().Str("provider", provider).Msg("autoselect: No single episode torrents, retrying with batch")
+				searchOptions.Batch = true
+				continue
 			}
 			break
 		}
@@ -284,6 +314,11 @@ func (s *AutoSelect) shouldSearchBatch(media *anilist.CompleteAnime) bool {
 		return false
 	}
 
+	// A full season dropped on a single day only exists as a batch.
+	if isSimultaneousFullSeasonDrop(media) {
+		return true
+	}
+
 	// Check if 2 weeks have passed since the anime ended
 	// This helps avoid unnecessary batch searches for recently ended series to maximize results
 	endDate := media.GetEndDate()
@@ -297,6 +332,48 @@ func (s *AutoSelect) shouldSearchBatch(media *anilist.CompleteAnime) bool {
 	}
 
 	return true
+}
+
+// canBatchSearch reports whether a finished, non-movie show may use batches.
+func canBatchSearch(media *anilist.CompleteAnime, profile *anime.AutoSelectProfile) bool {
+	if media == nil || media.IsMovie() || !media.IsFinished() {
+		return false
+	}
+	if profile != nil && profile.BatchPreference == anime.AutoSelectPreferenceNever {
+		return false
+	}
+	return true
+}
+
+// isSimultaneousFullSeasonDrop reports whether the whole season was released at once.
+func isSimultaneousFullSeasonDrop(media *anilist.CompleteAnime) bool {
+	if media == nil || media.IsMovie() || !media.IsFinished() {
+		return false
+	}
+	episodes := media.GetEpisodes()
+	if episodes == nil || *episodes <= 1 {
+		return false
+	}
+
+	startDate := media.GetStartDate()
+	endDate := media.GetEndDate()
+	if startDate == nil || endDate == nil {
+		return false
+	}
+	if startDate.GetYear() == nil || startDate.GetMonth() == nil || startDate.GetDay() == nil {
+		return false
+	}
+	if endDate.GetYear() == nil || endDate.GetMonth() == nil || endDate.GetDay() == nil {
+		return false
+	}
+
+	start := time.Date(*startDate.GetYear(), time.Month(*startDate.GetMonth()), *startDate.GetDay(), 0, 0, 0, 0, time.UTC)
+	end := time.Date(*endDate.GetYear(), time.Month(*endDate.GetMonth()), *endDate.GetDay(), 0, 0, 0, 0, time.UTC)
+	diff := end.Sub(start)
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff <= 48*time.Hour
 }
 
 // buildSearchOptions constructs the search options based on the provider capabilities and resolution.

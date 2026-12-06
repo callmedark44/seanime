@@ -9,15 +9,19 @@ export interface MediaCoreTopSectionViewProps {
     isMiniPlayer: boolean
     showTopSection: boolean
     paused: boolean
+    onMouseEnter?: React.MouseEventHandler<HTMLDivElement>
+    onMouseLeave?: React.MouseEventHandler<HTMLDivElement>
 }
 
 export function MediaCoreTopSectionView(props: MediaCoreTopSectionViewProps) {
-    const { children, inline, fullscreen, isMiniPlayer, showTopSection, paused } = props
+    const { children, inline, fullscreen, isMiniPlayer, showTopSection, paused, onMouseEnter, onMouseLeave } = props
 
     return (
         <>
             <div
                 data-vc-element="control-bar-top-section"
+                onMouseEnter={onMouseEnter}
+                onMouseLeave={onMouseLeave}
                 className={cn(
                     "absolute left-0 w-full py-4 px-5 duration-200 transition-[opacity,transform] opacity-0 z-[999] transform-gpu",
                     (__isDesktop__ && ((inline && fullscreen) || !inline)) ? "top-8" : "top-0",

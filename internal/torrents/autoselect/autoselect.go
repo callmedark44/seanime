@@ -51,12 +51,13 @@ type (
 	}
 
 	Result struct {
-		Torrent         *torrent.Torrent // For torrent client
-		File            *torrent.File    // For torrent client
-		AnalysisFile    *torrent_analyzer.File
-		DebridTorrent   *debrid.TorrentInfo         // For debrid
-		DebridFileID    string                      // For debrid
-		OriginalTorrent *hibiketorrent.AnimeTorrent // The original torrent object
+		Torrent           *torrent.Torrent // For torrent client
+		File              *torrent.File    // For torrent client
+		AnalysisFile      *torrent_analyzer.File
+		DebridTorrent     *debrid.TorrentInfo         // For debrid
+		DebridFileID      string                      // For debrid
+		OriginalTorrent   *hibiketorrent.AnimeTorrent // The original torrent object
+		BatchEpisodeFiles *hibiketorrent.BatchEpisodeFiles
 	}
 
 	StreamAutoSelectStatusPayload struct {

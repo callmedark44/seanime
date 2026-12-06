@@ -49,21 +49,27 @@ export function TorrentSearchContainer({ type, entry }: { type: TorrentSelection
         const endedDate = entry.media?.endDate?.year ? new Date(entry.media?.endDate?.year,
             entry.media?.endDate?.month ? entry.media?.endDate?.month - 1 : 0,
             entry.media?.endDate?.day || 0) : null
+        const startDate = entry.media?.startDate?.year ? new Date(entry.media?.startDate?.year,
+            entry.media?.startDate?.month ? entry.media?.startDate?.month - 1 : 0,
+            entry.media?.startDate?.day || 0) : null
+        const isSimultaneousDrop = !!endedDate && !!startDate && entry.media?.status === "FINISHED"
+            && (entry.media?.episodes || 0) > 1
+            && Math.abs(endedDate.getTime() - startDate.getTime()) <= 2 * 24 * 60 * 60 * 1000
         const now = new Date()
         let flag = true
 
         if (type === "download") {
-            if (endedDate && subDays(now, 6) < endedDate) {
+            if (!isSimultaneousDrop && endedDate && subDays(now, 6) < endedDate) {
                 flag = false
             }
             return !!downloadInfo?.canBatch && !!downloadInfo?.episodesToDownload?.length && flag
         } else {
-            if (endedDate && subMonths(now, 1) < endedDate) {
+            if (!isSimultaneousDrop && endedDate && subMonths(now, 1) < endedDate) {
                 flag = false
             }
             return !!downloadInfo?.canBatch && flag
         }
-    }, [downloadInfo?.canBatch, downloadInfo?.episodesToDownload?.length, type, entry.media?.endDate])
+    }, [downloadInfo?.canBatch, downloadInfo?.episodesToDownload?.length, type, entry.media?.endDate, entry.media?.startDate, entry.media?.status, entry.media?.episodes])
 
     const hasEpisodesToDownload = React.useMemo(() => !!downloadInfo?.episodesToDownload?.length, [downloadInfo?.episodesToDownload?.length])
     const [isAdult, setIsAdult] = React.useState(entry.media?.isAdult === true)

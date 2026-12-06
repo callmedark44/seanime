@@ -46,6 +46,7 @@ import (
 	"seanime/internal/torrentstream"
 	"seanime/internal/user"
 	"seanime/internal/util"
+	httputil "seanime/internal/util/http"
 	"seanime/internal/videocore"
 
 	"github.com/cli/browser"
@@ -284,6 +285,8 @@ func (a *App) initModulesOnce() {
 	// +---------------------+
 	// |   Direct Stream     |
 	// +---------------------+
+
+	_ = httputil.CleanupFileStreamCache()
 
 	a.DirectStreamManager = directstream.NewManager(directstream.NewManagerOptions{
 		Logger:              a.Logger,
@@ -996,9 +999,9 @@ func (a *App) performActionsOnce() {
 
 		if a.Settings.GetLibrary().RefreshLibraryOnStart {
 			go func() {
-				a.Logger.Debug().Msg("app: Refreshing library")
-				a.AutoScanner.RunNow()
-				a.Logger.Info().Msg("app: Refreshed library")
+				a.Logger.Debug().Msg("app: Checking library for changes")
+				a.AutoScanner.RunIfChanged()
+				a.Logger.Info().Msg("app: Checked library for changes")
 			}()
 		}
 

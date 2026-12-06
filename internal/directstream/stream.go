@@ -819,8 +819,8 @@ func (m *Manager) getContentTypeAndLengthWithHeaders(url string, headers http.He
 			}
 		}
 
-		// If we have content type from a successful response, return early
-		if contentType != "" && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		// If we have a streamable content type from a successful response, return early
+		if isStreamableVideoContentType(contentType) && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return contentType, length, nil
 		}
 
@@ -875,9 +875,9 @@ func (m *Manager) getContentTypeAndLengthWithHeaders(url string, headers http.He
 		}
 	}
 
-	// Check if server provided Content-Type in GET response
+	// Check if server provided a streamable Content-Type in GET response
 	contentType := resp.Header.Get("Content-Type")
-	if contentType != "" {
+	if isStreamableVideoContentType(contentType) {
 		return contentType, length, nil
 	}
 
@@ -938,7 +938,7 @@ func (m *Manager) FetchStreamInfoWithHeaders(streamUrl string, headers http.Head
 	}
 
 	// If not a video content type, we can't stream it
-	if !strings.HasPrefix(contentType, "video/") && contentType != "application/octet-stream" && contentType != "application/force-download" {
+	if !isStreamableVideoContentType(contentType) {
 		m.Logger.Warn().Str("url", streamUrl).Str("contentType", contentType).Msg("directstream(http): Stream URL has an invalid content type, cannot stream")
 		return nil, false
 	}
@@ -965,4 +965,18 @@ func IsArchive(streamUrl string) (hasExtension bool, isArchive bool) {
 	}
 
 	return false, false
+}
+
+// isStreamableVideoContentType reports whether a Content-Type can be fed to the player.
+// Some CDNs serve valid media as a generic binary type instead of video/*.
+func isStreamableVideoContentType(contentType string) bool {
+	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	if idx := strings.IndexByte(contentType, ';'); idx != -1 {
+		contentType = strings.TrimSpace(contentType[:idx])
+	}
+	switch contentType {
+	case "application/octet-stream", "binary/octet-stream", "application/force-download", "application/x-matroska", "application/x-mpegurl", "application/vnd.apple.mpegurl":
+		return true
+	}
+	return strings.HasPrefix(contentType, "video/")
 }

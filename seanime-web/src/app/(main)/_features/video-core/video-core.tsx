@@ -508,7 +508,8 @@ const PlayerContent = React.memo<PlayerContentProps>(({
                         {isPip && (
                             <div
                                 data-vc-element="pip-overlay"
-                                className="absolute top-0 left-0 w-full h-full z-[100] bg-black flex items-center justify-center"
+                                className="absolute top-0 left-0 w-full h-full z-[100] flex items-center justify-center"
+                                style={{ backgroundColor: "rgba(0,0,0,0.99)" }}
                             >
                                 <Button
                                     intent="gray-outline"
@@ -839,6 +840,7 @@ export function VideoCore(props: VideoCoreProps) {
         if (!__isElectronDesktop__ || !window.electron?.on) return
 
         const pausePlayback = () => {
+            if (document.pictureInPictureElement) return
             if (videoRef.current && !videoRef.current.paused && !videoRef.current.ended) {
                 videoRef.current.pause()
             }
@@ -1575,6 +1577,84 @@ export function VideoCore(props: VideoCoreProps) {
             mediaSessionManager.deactivate()
         }
     }, [mediaSessionManager, videoRef.current, state.playbackInfo, state.active, playEpisode])
+
+    // Recover direct streams after the page was hidden (e.g. phone lock); the long-lived
+    // HTTP response can die silently, leaving the media element buffering forever.
+    React.useEffect(() => {
+        if (!state.active || !state.playbackInfo?.id) return
+        if (streamType === "hls" || streamUrl?.includes(".m3u8")) return
+
+        let resumeSnapshot: { wasPlaying: boolean, position: number } | null = null
+        let graceTimer: number | undefined
+        let errorTimer: number | undefined
+
+        const clearTimers = () => {
+            if (graceTimer) window.clearTimeout(graceTimer)
+            if (errorTimer) window.clearTimeout(errorTimer)
+            graceTimer = undefined
+            errorTimer = undefined
+        }
+
+        const handleVisibilityChange = () => {
+            const video = videoRef.current
+            if (!video) return
+
+            if (document.visibilityState === "hidden") {
+                clearTimers()
+                resumeSnapshot = video.paused ? null : { wasPlaying: true, position: video.currentTime }
+                return
+            }
+
+            const snapshot = resumeSnapshot
+            resumeSnapshot = null
+            if (!snapshot?.wasPlaying) return
+
+            graceTimer = window.setTimeout(() => {
+                const v = videoRef.current
+                if (!v || !state.active) return
+
+                if (!v.paused && v.readyState >= 3) return
+
+                if (v.readyState >= 3) {
+                    v.play().catch(() => {})
+                    return
+                }
+
+                try {
+                    v.load()
+                } catch {
+                    // Let the error timeout below surface the failure.
+                }
+
+                const restorePosition = () => {
+                    const el = videoRef.current
+                    if (!el) return
+                    try {
+                        el.currentTime = snapshot.position
+                    } catch {
+                        // Ignore seek errors; playback can still continue from the start.
+                    }
+                    el.play().catch(() => {})
+                }
+                v.addEventListener("loadedmetadata", restorePosition, { once: true })
+
+                errorTimer = window.setTimeout(() => {
+                    const el = videoRef.current
+                    if (!el || !state.active) return
+                    if (el.readyState >= 3) return
+                    const error = "Playback stalled after the page became visible again."
+                    onError?.(error)
+                    dispatchVideoErrorEvent(error)
+                }, PLAYBACK_STALL_TIMEOUT_MS)
+            }, 1500)
+        }
+
+        document.addEventListener("visibilitychange", handleVisibilityChange)
+        return () => {
+            clearTimers()
+            document.removeEventListener("visibilitychange", handleVisibilityChange)
+        }
+    }, [state.active, state.playbackInfo?.id, streamUrl, streamType, onError, dispatchVideoErrorEvent])
 
     // Handle iOS fullscreen subtitles
     useVideoCoreIOSFullscreenSubtitles({

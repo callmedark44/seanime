@@ -174,6 +174,7 @@ export function TorrentDownloadFileSelection({ entry }: { entry: Anime_Entry }) 
                         <AppLayoutStack className="pb-0">
 
                             <ScrollArea
+                                data-vaul-no-drag
                                 viewportRef={scrollRef}
                                 className="h-[60dvh] lg:h-[50dvh] overflow-y-auto p-4 border rounded-[--radius-md]"
                             >

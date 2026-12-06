@@ -37,6 +37,12 @@ func (m *BaseAnime) FetchMediaTree(rel FetchMediaTreeRelation, anilistClient Ani
 
 	defer util.HandlePanicInModuleWithError("anilist/BaseAnime.FetchMediaTree", &err)
 
+	if cache != nil {
+		if complete, found := cache.Get(m.ID); found {
+			return complete.FetchMediaTree(rel, anilistClient, rl, tree, cache)
+		}
+	}
+
 	rl.Wait()
 	res, err := anilistClient.CompleteAnimeByID(context.Background(), &m.ID)
 	if err != nil {

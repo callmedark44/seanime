@@ -1,4 +1,4 @@
-import { ElectronSidebarPaddingMacOS } from "@/app/(main)/_electron/electron-padding"
+import { ElectronSidebarPaddingLinux, ElectronSidebarPaddingMacOS } from "@/app/(main)/_electron/electron-padding"
 import { vc_globalMiniPlayerAtom, vc_isFullscreen } from "@/app/(main)/_features/video-core/video-core-atoms"
 import { __isDesktop__, __isElectronDesktop__ } from "@/types/constants"
 import { cva, VariantProps } from "class-variance-authority"
@@ -171,12 +171,15 @@ export const AppLayout = React.forwardRef<HTMLDivElement, AppLayoutProps>((props
 
     const ctx = React.useContext(__AppSidebarContext)
 
+    const isLinuxElectron = __isElectronDesktop__ && typeof window !== "undefined" && window.electron?.platform === "linux"
+
     return (
         <div
             ref={ref}
             className={cn(
                 AppLayoutAnatomy.root({ withSidebar, sidebarSize: ctx.size || sidebarSize }),
                 __isDesktop__ && "pt-4 select-none",
+                isLinuxElectron && withSidebar && "!pt-6",
                 className,
             )}
             {...rest}
@@ -240,6 +243,7 @@ export const AppLayoutSidebar = React.forwardRef<HTMLElement, AppLayoutSidebarPr
             className={cn(AppLayoutSidebarAnatomy.root(), className, (vcIsFullscreen && !vcIsMiniplayer) && "lg:hidden")}
             {...rest}
         >
+            {__isElectronDesktop__ && <ElectronSidebarPaddingLinux />}
             {__isElectronDesktop__ && <ElectronSidebarPaddingMacOS />}
             {children}
         </aside>

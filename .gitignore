@@ -94,3 +94,8 @@ seanime-server-linux-amd64
 scripts/build.go
 
 graphify-out/
+
+# Local agent notes and config
+OPEN_ISSUES_SUMMARY.md
+SKIPPED_ISSUES.md
+opencode.json

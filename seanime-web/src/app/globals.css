@@ -177,6 +177,43 @@ body {
     background-color: transparent !important;
 }
 
+html.electron-linux {
+    background-color: transparent;
+}
+
+html.electron-linux body {
+    overflow: hidden;
+}
+
+html.electron-linux #root {
+    position: fixed;
+    inset: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-radius: 24px;
+    background-color: var(--background);
+    scrollbar-width: none;
+    transform: translateZ(0);
+}
+
+html.electron-linux #root::-webkit-scrollbar {
+    display: none;
+}
+
+html.electron-linux.electron-window-fullbleed #root {
+    border-radius: 0;
+}
+
+html.electron-linux,
+html.electron-linux body {
+    scrollbar-width: none;
+}
+
+html.electron-linux::-webkit-scrollbar,
+html.electron-linux body::-webkit-scrollbar {
+    display: none;
+}
+
 /* denshi route view transitions */
 html[data-denshi-view-transitions] {
     --sea-denshi-vt-ease: ease;

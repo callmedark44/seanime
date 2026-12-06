@@ -182,8 +182,14 @@ func (lc *LibraryCollection) hydrateCollectionLists(
 	foundIds := make([]int, 0)
 
 	for _, list := range aniLists {
+		if list == nil {
+			continue
+		}
 		entries := list.GetEntries()
 		for _, entry := range entries {
+			if entry == nil || entry.Media == nil {
+				continue
+			}
 			foundIds = append(foundIds, entry.Media.ID)
 		}
 	}
@@ -192,6 +198,9 @@ func (lc *LibraryCollection) hydrateCollectionLists(
 	// This is done in parallel
 	p := pool.NewWithResults[*LibraryCollectionList]()
 	for _, list := range aniLists {
+		if list == nil {
+			continue
+		}
 		p.Go(func() *LibraryCollectionList {
 			// If the list has no status, return nil
 			// This occurs when there are custom lists (DEVNOTE: This shouldn't occur because we remove custom lists when the collection is fetched)
@@ -206,6 +215,9 @@ func (lc *LibraryCollection) hydrateCollectionLists(
 			// If it is, create a new LibraryCollectionEntry with the associated local files
 			p2 := pool.NewWithResults[*LibraryCollectionEntry]()
 			for _, entry := range entries {
+				if entry == nil || entry.Media == nil {
+					continue
+				}
 				p2.Go(func() *LibraryCollectionEntry {
 					if slices.Contains(mIds, entry.Media.ID) {
 
@@ -327,7 +339,13 @@ func (lc *LibraryCollection) hydrateStats(lfs []*LocalFile) {
 	}
 
 	for _, list := range lc.Lists {
+		if list == nil {
+			continue
+		}
 		for _, entry := range list.Entries {
+			if entry == nil || entry.Media == nil {
+				continue
+			}
 			stats.TotalEntries++
 			if entry.Media.Format != nil {
 				if *entry.Media.Format == anilist.MediaFormatMovie {

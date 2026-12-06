@@ -21,12 +21,13 @@ import (
 
 // TestSearchProvider is a programmable torrent provider for search tests.
 type TestSearchProvider struct {
-	SearchResults    map[string][]*hibiketorrent.AnimeTorrent // keyed by resolution
-	CanSmartSearch   bool
-	SearchCallCount  int
-	LastSearchQuery  string
-	LastResolution   string
-	LastBatchSetting bool
+	SearchResults      map[string][]*hibiketorrent.AnimeTorrent // keyed by resolution
+	BatchSearchResults map[string][]*hibiketorrent.AnimeTorrent // batch results, keyed by resolution
+	CanSmartSearch     bool
+	SearchCallCount    int
+	LastSearchQuery    string
+	LastResolution     string
+	LastBatchSetting   bool
 }
 
 func (f *TestSearchProvider) Search(opts hibiketorrent.AnimeSearchOptions) ([]*hibiketorrent.AnimeTorrent, error) {
@@ -45,6 +46,11 @@ func (f *TestSearchProvider) SmartSearch(opts hibiketorrent.AnimeSmartSearchOpti
 	f.SearchCallCount++
 	f.LastResolution = opts.Resolution
 	f.LastBatchSetting = opts.Batch
+	if opts.Batch {
+		if torrents, ok := f.BatchSearchResults[opts.Resolution]; ok {
+			return torrents, nil
+		}
+	}
 	// Return torrents matching the resolution
 	if torrents, ok := f.SearchResults[opts.Resolution]; ok {
 		return torrents, nil
@@ -690,4 +696,58 @@ func TestGetProvidersToSearch(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+func createFinishedSeason(t *testing.T) *anilist.CompleteAnime {
+	media := createTestMedia(t)
+	media.Status = new(anilist.MediaStatusFinished)
+	media.Episodes = new(12)
+	media.StartDate = &anilist.CompleteAnime_StartDate{Year: new(2026), Month: new(11), Day: new(26)}
+	media.EndDate = &anilist.CompleteAnime_EndDate{Year: new(2026), Month: new(11), Day: new(26)}
+	return media
+}
+
+func TestShouldSearchBatch_SimultaneousFullSeasonDrop(t *testing.T) {
+	autoSelect := setupTestAutoSelect(t, new(TestSearchProvider))
+	require.True(t, autoSelect.shouldSearchBatch(createFinishedSeason(t)))
+}
+
+func TestSearchFromProvider_FallsBackToBatchWhenSingleIsEmpty(t *testing.T) {
+	media := createFinishedSeason(t)
+	provider := &TestSearchProvider{
+		SearchResults: map[string][]*hibiketorrent.AnimeTorrent{
+			"1080p": {},
+		},
+		BatchSearchResults: map[string][]*hibiketorrent.AnimeTorrent{
+			"1080p": {{Name: "[Group] Fool Night (01-12) [1080p]", InfoHash: "batch", Seeders: 3}},
+		},
+		CanSmartSearch: true,
+	}
+	autoSelect := setupTestAutoSelect(t, provider)
+	profile := &anime.AutoSelectProfile{Providers: []string{"fake-provider"}, Resolutions: []string{"1080p"}}
+
+	torrents, err := autoSelect.searchFromProvider(context.Background(), "fake-provider", media, 1, false, profile)
+	require.NoError(t, err)
+	require.Len(t, torrents, 1)
+	require.Equal(t, "batch", torrents[0].InfoHash)
+}
+
+func TestSearchFromProvider_KeepsWeakBatchWhenSingleIsEmpty(t *testing.T) {
+	media := createFinishedSeason(t)
+	provider := &TestSearchProvider{
+		SearchResults: map[string][]*hibiketorrent.AnimeTorrent{
+			"1080p": {},
+		},
+		BatchSearchResults: map[string][]*hibiketorrent.AnimeTorrent{
+			"1080p": {{Name: "[Group] Fool Night (01-12) [1080p]", InfoHash: "weak-batch", Seeders: 2}},
+		},
+		CanSmartSearch: true,
+	}
+	autoSelect := setupTestAutoSelect(t, provider)
+	profile := &anime.AutoSelectProfile{Providers: []string{"fake-provider"}, Resolutions: []string{"1080p"}}
+
+	torrents, err := autoSelect.searchFromProvider(context.Background(), "fake-provider", media, 1, true, profile)
+	require.NoError(t, err)
+	require.Len(t, torrents, 1)
+	require.Equal(t, "weak-batch", torrents[0].InfoHash)
 }

@@ -1,10 +1,14 @@
 package autoscanner
 
 import (
+	"os"
+	"path/filepath"
 	"seanime/internal/api/anilist"
 	"seanime/internal/database/db"
+	"seanime/internal/database/db_bridge"
 	"seanime/internal/database/models"
 	"seanime/internal/events"
+	"seanime/internal/library/anime"
 	"seanime/internal/testutil"
 	"seanime/internal/util"
 	"sync"
@@ -12,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samber/mo"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,6 +43,83 @@ func TestNewAutoScannerAppliesDefaultsAndSetters(t *testing.T) {
 	custom := newAutoScannerTestWrapper(t, true, 25*time.Millisecond)
 	require.Equal(t, 25*time.Millisecond, custom.autoScanner.waitTime)
 	require.True(t, custom.autoScanner.enabled)
+}
+
+func TestCanPersistEmptyLibrary(t *testing.T) {
+	dir := t.TempDir()
+	require.True(t, canPersistEmptyLibrary(&models.LibrarySettings{LibraryPath: dir}))
+	require.False(t, canPersistEmptyLibrary(&models.LibrarySettings{LibraryPath: filepath.Join(dir, "missing")}))
+}
+
+func TestAutoScannerHasLibraryChanged(t *testing.T) {
+	h := newAutoScannerTestWrapper(t, true, 0)
+	dir := t.TempDir()
+	h.seedSettings(t, dir)
+	resetLocalFilesCache(t)
+
+	_, err := db_bridge.InsertLocalFiles(h.database, []*anime.LocalFile{})
+	require.NoError(t, err)
+
+	changed, err := h.autoScanner.hasLibraryChanged()
+	require.NoError(t, err)
+	require.False(t, changed)
+
+	filePath := filepath.Join(dir, "episode.mkv")
+	require.NoError(t, os.WriteFile(filePath, []byte("video"), 0644))
+
+	changed, err = h.autoScanner.hasLibraryChanged()
+	require.NoError(t, err)
+	require.True(t, changed)
+
+	_, err = db_bridge.InsertLocalFiles(h.database, []*anime.LocalFile{anime.NewLocalFile(filePath, dir)})
+	require.NoError(t, err)
+
+	changed, err = h.autoScanner.hasLibraryChanged()
+	require.NoError(t, err)
+	require.False(t, changed)
+
+	require.NoError(t, os.Remove(filePath))
+
+	changed, err = h.autoScanner.hasLibraryChanged()
+	require.NoError(t, err)
+	require.True(t, changed)
+}
+
+func TestAutoScannerRunIfChangedWaitsForAnimeCollection(t *testing.T) {
+	h := newAutoScannerTestWrapper(t, true, 0)
+	dir := t.TempDir()
+	h.seedSettings(t, dir)
+	resetLocalFilesCache(t)
+
+	_, err := db_bridge.InsertLocalFiles(h.database, []*anime.LocalFile{})
+	require.NoError(t, err)
+
+	filePath := filepath.Join(dir, "episode.mkv")
+	require.NoError(t, os.WriteFile(filePath, []byte("video"), 0644))
+
+	h.autoScanner.RunIfChanged()
+	require.True(t, h.autoScanner.pendingStartupScan)
+	require.Zero(t, h.wsEventManager.count(events.AutoScanStarted))
+
+	h.autoScanner.SetAnimeCollection(&anilist.AnimeCollection{})
+
+	require.Eventually(t, func() bool {
+		return h.wsEventManager.count(events.AutoScanCompleted) == 1
+	}, time.Second, 5*time.Millisecond)
+	require.False(t, h.autoScanner.pendingStartupScan)
+}
+
+func resetLocalFilesCache(t *testing.T) {
+	t.Helper()
+
+	previous := db_bridge.CurrLocalFiles
+	previousId := db_bridge.CurrLocalFilesDbId
+	db_bridge.CurrLocalFiles = mo.None[[]*anime.LocalFile]()
+	db_bridge.CurrLocalFilesDbId = 0
+	t.Cleanup(func() {
+		db_bridge.CurrLocalFiles = previous
+		db_bridge.CurrLocalFilesDbId = previousId
+	})
 }
 
 func TestAutoScannerNotifyQueuesSignalsAndMissedActions(t *testing.T) {

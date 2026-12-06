@@ -2,7 +2,6 @@ import { AL_MangaDetailsById_Media, HibikeManga_ChapterDetails, Manga_Entry, Man
 import { useGetMangaSourceRefresh, useStartMangaSourceRefresh } from "@/api/hooks/manga.hooks"
 import { SeaCommandInjectableItem, useSeaCommandInject } from "@/app/(main)/_features/sea-command/use-inject"
 import { ChapterListBulkActions } from "@/app/(main)/manga/_containers/chapter-list/_components/chapter-list-bulk-actions"
-import { DownloadedChapterList, manga_downloadedChapterContainerAtom } from "@/app/(main)/manga/_containers/chapter-list/downloaded-chapter-list"
 import { MangaManualMappingModal } from "@/app/(main)/manga/_containers/chapter-list/manga-manual-mapping-modal"
 import { ChapterReaderDrawer } from "@/app/(main)/manga/_containers/chapter-reader/chapter-reader-drawer"
 import { __manga_selectedChapterAtom } from "@/app/(main)/manga/_lib/handle-chapter-reader"
@@ -20,7 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DataGrid, defineDataGridColumns } from "@/components/ui/datagrid"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { Select } from "@/components/ui/select"
-import { useAtom, useAtomValue, useSetAtom } from "jotai/react"
+import { useAtomValue, useSetAtom } from "jotai/react"
 import React from "react"
 import { ErrorBoundary } from "react-error-boundary"
 import { FaRedo } from "react-icons/fa"
@@ -314,8 +313,6 @@ export function ChapterList(props: ChapterListProps) {
         return () => remove("manga-chapters")
     }, [chapterContainer?.chapters, unreadChapters, mediaId])
 
-    const [downloadedChapterContainer] = useAtom(manga_downloadedChapterContainerAtom)
-
     if (providerExtensionsLoading) return <LoadingSpinner />
 
     return (
@@ -570,16 +567,11 @@ export function ChapterList(props: ChapterListProps) {
                 )
             )}
 
-            {(chapterContainer || downloadedChapterContainer) && <ChapterReaderDrawer
+            {chapterContainer && <ChapterReaderDrawer
                 entry={entry}
-                chapterContainer={chapterContainer || downloadedChapterContainer!}
+                chapterContainer={chapterContainer}
                 chapterIdToNumbersMap={chapterIdToNumbersMap}
             />}
-
-            <DownloadedChapterList
-                entry={entry}
-                data={downloadData}
-            />
 
             <ConfirmationDialog {...confirmDownloadUnread} />
         </div>

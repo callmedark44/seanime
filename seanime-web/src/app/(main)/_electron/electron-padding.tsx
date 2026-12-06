@@ -9,3 +9,13 @@ export function ElectronSidebarPaddingMacOS() {
         </div>
     )
 }
+
+export function ElectronSidebarPaddingLinux() {
+    if (window.electron?.platform !== "linux") return null
+
+    return (
+        <div className="h-10">
+            {/* Space for the integrated Linux title bar */}
+        </div>
+    )
+}

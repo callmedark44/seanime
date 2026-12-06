@@ -524,6 +524,12 @@ function createTray() {
         },
     },
     ] : []), {
+        id: "restart", label: "Restart Seanime", click: () => {
+            restartSeanimeServer().catch(error => {
+                logger.server.error("Restart failed", formatError(error))
+            })
+        },
+    }, {
         id: "quit", label: "Quit Seanime", click: () => {
             cleanupAndExit()
         },
@@ -984,8 +990,24 @@ function createMainWindow() {
         windowOptions.titleBarStyle = "hidden"
     }
 
+    if (process.platform === "linux") {
+        windowOptions.frame = false
+        windowOptions.transparent = true
+        windowOptions.backgroundColor = "#00000000"
+    }
+
     const win = new BrowserWindow(windowOptions)
     mainWindow = win
+
+    win.on("app-command", (_event, command) => {
+        if (win.isDestroyed()) return
+        const history = win.webContents.navigationHistory
+        if (command === "browser-backward" && history.canGoBack()) {
+            history.goBack()
+        } else if (command === "browser-forward" && history.canGoForward()) {
+            history.goForward()
+        }
+    })
 
     win.on("minimize", () => {
         if (!win.isDestroyed()) {
@@ -1137,7 +1159,9 @@ function createMainWindow() {
 function createSplashScreen() {
     logStartupEvent("Creating splash screen")
     splashScreen = new BrowserWindow({
-        width: 800, height: 600, frame: false, resizable: false, show: false, backgroundColor: "#070707",
+        width: 800, height: 600, frame: false, resizable: false, show: false,
+        backgroundColor: process.platform === "linux" ? "#00000000" : "#070707",
+        transparent: process.platform === "linux",
         title: "Seanime",
         icon: path.join(app.getAppPath(), "assets", "512x512.png"),
         webPreferences: {
@@ -1157,7 +1181,7 @@ function createSplashScreen() {
     setTimeout(showSplashScreen, 500)
 
     logStartupEvent("Loading splash screen")
-    splashScreen.loadFile(path.join(app.getAppPath(), "src/splash.html"), { query: { version: app.getVersion() } })
+    splashScreen.loadFile(path.join(app.getAppPath(), "src/splash.html"), { query: { version: app.getVersion(), platform: process.platform } })
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

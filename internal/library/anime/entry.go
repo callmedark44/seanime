@@ -118,6 +118,9 @@ func NewEntry(ctx context.Context, opts *NewEntryOptions) (*Entry, error) {
 
 	// Get the Anilist List entry
 	anilistEntry, found := opts.AnimeCollection.GetListEntryFromAnimeId(opts.MediaId)
+	if found && (anilistEntry == nil || anilistEntry.Media == nil) {
+		found = false
+	}
 
 	// Set the media
 	// If the Anilist List entry does not exist, fetch the media from AniList
@@ -150,6 +153,10 @@ func NewEntry(ctx context.Context, opts *NewEntryOptions) (*Entry, error) {
 			return nil, err
 		}
 		entry.Media = fetchedMedia
+	}
+
+	if entry.Media == nil {
+		return nil, errors.New("no media was returned")
 	}
 
 	entry.CurrentEpisodeCount = entry.Media.GetCurrentEpisodeCount()

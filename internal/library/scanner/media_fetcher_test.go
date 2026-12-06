@@ -1,7 +1,11 @@
 package scanner
 
 import (
+	"context"
+	"errors"
 	"seanime/internal/api/anilist"
+	"seanime/internal/api/metadata_provider"
+	"seanime/internal/library/anime"
 	"seanime/internal/platforms/platform"
 	"seanime/internal/util"
 	"seanime/internal/util/limiter"
@@ -10,6 +14,48 @@ import (
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 )
+
+type failingRelationsPlatform struct {
+	platform.Platform
+}
+
+func (failingRelationsPlatform) GetAnimeCollectionWithRelations(context.Context) (*anilist.AnimeCollectionWithRelations, error) {
+	return nil, errors.New("offline")
+}
+
+type stubMetadataProvider struct {
+	metadata_provider.Provider
+}
+
+func TestNewMediaFetcherFallsBackToCachedCollection(t *testing.T) {
+	collection := &anilist.AnimeCollection{
+		MediaListCollection: &anilist.AnimeCollection_MediaListCollection{
+			Lists: []*anilist.AnimeCollection_MediaListCollection_Lists{
+				{
+					Entries: []*anilist.AnimeCollection_MediaListCollection_Lists_Entries{
+						{ID: 1, Media: &anilist.BaseAnime{ID: 123}},
+					},
+				},
+			},
+		},
+	}
+
+	mf, err := NewMediaFetcher(t.Context(), &MediaFetcherOptions{
+		PlatformRef:             util.NewRef[platform.Platform](&failingRelationsPlatform{}),
+		MetadataProviderRef:     util.NewRef[metadata_provider.Provider](&stubMetadataProvider{}),
+		LocalFiles:              []*anime.LocalFile{},
+		CompleteAnimeCache:      anilist.NewCompleteAnimeCache(),
+		Logger:                  util.NewLogger(),
+		AnilistRateLimiter:      limiter.NewAnilistLimiter(),
+		OptionalAnimeCollection: collection,
+	})
+
+	assert.NoError(t, err)
+	if assert.NotNil(t, mf) {
+		assert.Nil(t, mf.AnimeCollectionWithRelations)
+		assert.Len(t, mf.AllMedia, 1)
+	}
+}
 
 func TestNewMediaFetcher(t *testing.T) {
 	wrapper := newScannerFixtureWrapper(t)

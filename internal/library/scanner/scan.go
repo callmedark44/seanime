@@ -52,6 +52,11 @@ type Scanner struct {
 	ConfigAsString       string
 	// Optional, used to add custom sources
 	AnimeCollection *anilist.AnimeCollection
+	// Incremental reuses local files that were already matched and are still present.
+	// AniList is only queried when there are new or previously-unmatched files.
+	Incremental bool
+	// Set during Scan when at least one new or unmatched file was processed.
+	hasNewFiles bool
 }
 
 // Scan will scan the directory and return a list of anime.LocalFile.
@@ -205,18 +210,14 @@ func (scn *Scanner) Scan(ctx context.Context) (lfs []*anime.LocalFile, err error
 
 	localFiles := make([]*anime.LocalFile, 0)
 
-	// Get skipped files depending on options
-	skippedLfs := make(map[string]*anime.LocalFile)
-	if (scn.SkipLockedFiles || scn.SkipIgnoredFiles) && scn.ExistingLocalFiles != nil {
-		// Retrieve skipped files from existing local files
-		for _, lf := range scn.ExistingLocalFiles {
-			if scn.SkipLockedFiles && lf.IsLocked() {
-				skippedLfs[lf.GetNormalizedPath()] = lf
-			} else if scn.SkipIgnoredFiles && lf.IsIgnored() {
-				skippedLfs[lf.GetNormalizedPath()] = lf
-			}
-		}
+	// Paths currently present on disk, used to only reuse files that still exist.
+	enumeratedPaths := make(map[string]struct{}, len(paths))
+	for _, path := range paths {
+		enumeratedPaths[util.NormalizePath(path)] = struct{}{}
 	}
+
+	// Get skipped files depending on options
+	skippedLfs := scn.skippedLocalFiles(enumeratedPaths)
 
 	scn.WSEventManager.SendEvent(events.EventScanProgress, 20)
 	scn.WSEventManager.SendEvent(events.EventScanStatus, "Verifying shelved files...")
@@ -294,6 +295,8 @@ func (scn *Scanner) Scan(ctx context.Context) (lfs []*anime.LocalFile, err error
 	// +---------------------+
 	// |  No files to scan   |
 	// +---------------------+
+
+	scn.hasNewFiles = len(localFiles) > 0
 
 	// If there are no local files to scan (all files are skipped, or a file was deleted)
 	if len(localFiles) == 0 {
@@ -497,6 +500,35 @@ func (scn *Scanner) InLibrariesOnly(lfs []*anime.LocalFile) {
 
 func (scn *Scanner) GetShelvedLocalFiles() []*anime.LocalFile {
 	return scn.shelvedLocalFiles
+}
+
+// HasNewFiles reports whether the last Scan processed any new or previously-unmatched file.
+func (scn *Scanner) HasNewFiles() bool {
+	return scn.hasNewFiles
+}
+
+// skippedLocalFiles returns the existing local files that should not be re-scanned.
+// Locked and ignored files are skipped based on options. In incremental mode, files that
+// were already matched and are still present are reused without querying AniList again.
+func (scn *Scanner) skippedLocalFiles(enumeratedPaths map[string]struct{}) map[string]*anime.LocalFile {
+	skippedLfs := make(map[string]*anime.LocalFile)
+	for _, lf := range scn.ExistingLocalFiles {
+		normalizedPath := lf.GetNormalizedPath()
+		if scn.SkipLockedFiles && lf.IsLocked() {
+			skippedLfs[normalizedPath] = lf
+			continue
+		}
+		if scn.SkipIgnoredFiles && lf.IsIgnored() {
+			skippedLfs[normalizedPath] = lf
+			continue
+		}
+		if scn.Incremental && lf.MediaId != 0 {
+			if _, ok := enumeratedPaths[normalizedPath]; ok {
+				skippedLfs[normalizedPath] = lf
+			}
+		}
+	}
+	return skippedLfs
 }
 
 func (scn *Scanner) mergeSkippedLfsF(

@@ -412,7 +412,7 @@ const CollectionListItem = memo(({ list, storedProviders, showStatuses, type, wi
                 <TextGenerateEffect
                     data-manga-library-view-collection-list-item-header-media-title
                     words={headerManga?.title?.userPreferred || ""}
-                    className="w-full text-xl lg:text-5xl lg:max-w-[50%] h-[3.2rem] !mt-1 line-clamp-1 truncate text-ellipsis hidden lg:block pb-1"
+                    className="w-full text-xl lg:text-5xl !mt-1 text-pretty hidden lg:block pb-1"
                 />
             }
 
@@ -421,7 +421,7 @@ const CollectionListItem = memo(({ list, storedProviders, showStatuses, type, wi
                     return <div
                         key={entry.media?.id}
                         onMouseEnter={() => {
-                            if (list.type === "CURRENT" && entry.media?.bannerImage) {
+                            if (entry.media?.bannerImage) {
                                 React.startTransition(() => {
                                     setCurrentHeaderImage(entry.media?.bannerImage!)
                                 })
@@ -456,7 +456,7 @@ const CollectionListItem = memo(({ list, storedProviders, showStatuses, type, wi
                                 ? "relative basis-[200px] col-span-1 place-content-stretch flex-none md:basis-[250px] mx-2 mt-8 mb-0"
                                 : undefined}
                             onMouseEnter={() => {
-                                if (list.type === "CURRENT" && entry.media?.bannerImage) {
+                                if (entry.media?.bannerImage) {
                                     React.startTransition(() => {
                                         setCurrentHeaderImage(entry.media?.bannerImage!)
                                     })

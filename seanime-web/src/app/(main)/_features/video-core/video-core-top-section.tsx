@@ -21,8 +21,9 @@ export function VideoCoreTopSection(props: { children?: React.ReactNode, inline?
     const isMiniPlayer = useAtomValue(vc_miniPlayer)
     const hoveringControlBar = useAtomValue(vc_hoveringControlBar)
     const fullscreen = useAtomValue(vc_isFullscreen)
+    const [hoveringTop, setHoveringTop] = React.useState(false)
 
-    const showTopSection = busy || paused || hoveringControlBar
+    const showTopSection = busy || paused || hoveringControlBar || hoveringTop
 
     return (
         <MediaCoreTopSectionView
@@ -31,6 +32,8 @@ export function VideoCoreTopSection(props: { children?: React.ReactNode, inline?
             isMiniPlayer={isMiniPlayer}
             showTopSection={showTopSection}
             paused={paused}
+            onMouseEnter={() => setHoveringTop(true)}
+            onMouseLeave={() => setHoveringTop(false)}
         >
             {children}
         </MediaCoreTopSectionView>

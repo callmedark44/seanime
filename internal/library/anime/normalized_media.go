@@ -159,6 +159,8 @@ func FetchNormalizedMedia(anilistClient anilist.AnilistClient, l *limiter.Limite
 	if cache != nil {
 		if complete, found := cache.Get(m.ID); found {
 			*m = *NewNormalizedMedia(complete.ToBaseAnime())
+			m.fetched = true
+			return nil
 		}
 	}
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"seanime/internal/mkvparser"
 	"seanime/internal/player"
@@ -217,4 +218,95 @@ func TestNakamaMetadataReaderStartsAtRequestedRange(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "efgh", string(buf))
 	require.Equal(t, "bytes=4-", <-ranges)
+}
+
+func TestCDNRequestRetries429WithFreshUrl(t *testing.T) {
+	payload := []byte("abcd")
+	newServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "video/mp4")
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-3/%d", len(payload)))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(payload)
+	}))
+	defer newServer.Close()
+
+	oldServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer oldServer.Close()
+
+	manager := newHTTPStreamTestManager()
+	refreshCount := atomic.Int64{}
+	stream := &httpBaseStream{
+		streamUrl: oldServer.URL,
+		refreshStreamUrl: func() (string, error) {
+			refreshCount.Add(1)
+			return newServer.URL, nil
+		},
+		BaseStream: BaseStream{
+			manager: manager,
+			logger:  manager.Logger,
+		},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/stream", nil)
+	req.Header.Set("Range", "bytes=0-3")
+	resp, err := stream.doCDNRequest(req, "bytes=0-3")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusPartialContent, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, payload, body)
+	require.Equal(t, int64(1), refreshCount.Load())
+	require.Equal(t, newServer.URL, stream.getStreamUrl())
+}
+
+func TestCDNRequestStopsAfterMaxRetries(t *testing.T) {
+	requestCount := atomic.Int64{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount.Add(1)
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+
+	manager := newHTTPStreamTestManager()
+	refreshCount := atomic.Int64{}
+	stream := &httpBaseStream{
+		streamUrl: server.URL,
+		refreshStreamUrl: func() (string, error) {
+			refreshCount.Add(1)
+			return server.URL, nil
+		},
+		BaseStream: BaseStream{
+			manager: manager,
+			logger:  manager.Logger,
+		},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/stream", nil)
+	resp, err := stream.doCDNRequest(req, "bytes=0-3")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+	require.Equal(t, int64(cdnMaxRetryAttempts), requestCount.Load())
+	require.Equal(t, int64(cdnMaxRetryAttempts-1), refreshCount.Load())
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	delay, ok := parseRetryAfter("7", time.Now())
+	require.True(t, ok)
+	require.Equal(t, 7*time.Second, delay)
+
+	delay, ok = parseRetryAfter("", time.Now())
+	require.False(t, ok)
+	require.Zero(t, delay)
+
+	delay, ok = parseRetryAfter("not-a-date", time.Now())
+	require.False(t, ok)
+	require.Zero(t, delay)
 }

@@ -19,7 +19,13 @@ func (db *Database) GetChapterDownloadQueue() ([]*models.ChapterDownloadQueueIte
 
 func (db *Database) GetNextChapterDownloadQueueItem() (*models.ChapterDownloadQueueItem, error) {
 	var res models.ChapterDownloadQueueItem
-	err := db.gormdb.Where("status = ?", "not_started").First(&res).Error
+	err := db.gormdb.
+		Where("status = ?", "not_started").
+		// Group by media in the order it entered the queue, then download chapters from first to last.
+		Order("(SELECT MIN(q2.id) FROM chapter_download_queue_items q2 WHERE q2.media_id = chapter_download_queue_items.media_id) ASC").
+		Order("CAST(chapter_number AS REAL) ASC").
+		Order("id ASC").
+		First(&res).Error
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			db.Logger.Error().Err(err).Msg("db: Failed to get next chapter download queue item")

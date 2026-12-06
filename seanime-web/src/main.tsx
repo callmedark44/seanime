@@ -150,6 +150,30 @@ function RootErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
 //     script.crossOrigin = "anonymous"
 //     document.head.appendChild(script)
 // }
+if (__isElectronDesktop__ && window.electron?.platform === "linux") {
+    document.documentElement.classList.add("electron-linux")
+}
+
+function setupElectronLinuxScrollBridge() {
+    if (!document.documentElement.classList.contains("electron-linux")) return
+    const root = document.getElementById("root")
+    if (!root) return
+
+    Object.defineProperty(window, "scrollY", { configurable: true, get: () => root.scrollTop })
+    Object.defineProperty(window, "scrollX", { configurable: true, get: () => root.scrollLeft })
+    window.scrollTo = ((x: ScrollToOptions | number, y?: number) => {
+        if (typeof x === "number") {
+            root.scrollTo({ left: x, top: y ?? 0 })
+        }
+        else {
+            root.scrollTo(x)
+        }
+    }) as typeof window.scrollTo
+    root.addEventListener("scroll", () => window.dispatchEvent(new Event("scroll")), { passive: true })
+}
+
+setupElectronLinuxScrollBridge()
+
 ReactDOM.createRoot(document.getElementById("root")!, {
     onUncaughtError: (error, errorInfo) => {
         console.error("[Root] Uncaught renderer error", error, errorInfo)

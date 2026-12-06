@@ -27,11 +27,11 @@ export const SelectAnatomy = defineStyleAnatomy({
     ]),
     content: cva([
         "UI-Select__content",
-        "w-full overflow-hidden rounded-[--radius] shadow-md bg-gray-800 border leading-none z-[100]",
+        "w-full max-h-[var(--radix-select-content-available-height)] overflow-hidden rounded-[--radius] shadow-md bg-gray-800 border leading-none z-[100]",
     ]),
     viewport: cva([
         "UI-Select__viewport",
-        "p-1 z-10",
+        "p-1 z-10 overflow-y-auto",
     ]),
     item: cva([
         "UI-Select__item",

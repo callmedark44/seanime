@@ -91,7 +91,10 @@ func NewMediaFetcher(ctx context.Context, opts *MediaFetcherOptions) (ret *Media
 	// Fetch latest user's AniList collection
 	animeCollectionWithRelations, err := opts.PlatformRef.Get().GetAnimeCollectionWithRelations(ctx)
 	if err != nil {
-		return nil, err
+		if opts.OptionalAnimeCollection == nil {
+			return nil, err
+		}
+		opts.Logger.Warn().Err(err).Msg("media fetcher: Failed to fetch collection with relations, using cached collection")
 	}
 
 	mf.AnimeCollectionWithRelations = animeCollectionWithRelations
@@ -100,22 +103,39 @@ func NewMediaFetcher(ctx context.Context, opts *MediaFetcherOptions) (ret *Media
 	allCompleteAnime := make([]*anilist.CompleteAnime, 0)
 
 	if !opts.DisableAnimeCollection {
-		// For each collection entry, append the media to AllMedia
-		for _, list := range animeCollectionWithRelations.GetMediaListCollection().GetLists() {
-			for _, entry := range list.GetEntries() {
-				allCompleteAnime = append(allCompleteAnime, entry.GetMedia())
+		if animeCollectionWithRelations != nil {
+			// For each collection entry, append the media to AllMedia
+			for _, list := range animeCollectionWithRelations.GetMediaListCollection().GetLists() {
+				for _, entry := range list.GetEntries() {
+					allCompleteAnime = append(allCompleteAnime, entry.GetMedia())
 
-				// +---------------------+
-				// |        Cache        |
-				// +---------------------+
-				// We assume the CompleteAnimeCache is empty. Add media to cache.
-				opts.CompleteAnimeCache.Set(entry.GetMedia().ID, entry.GetMedia())
+					// +---------------------+
+					// |        Cache        |
+					// +---------------------+
+					// We assume the CompleteAnimeCache is empty. Add media to cache.
+					opts.CompleteAnimeCache.Set(entry.GetMedia().ID, entry.GetMedia())
+				}
+			}
+		} else {
+			// Relations are unavailable, fall back to the cached collection without relations.
+			for _, list := range opts.OptionalAnimeCollection.GetMediaListCollection().GetLists() {
+				if list == nil {
+					continue
+				}
+				for _, entry := range list.GetEntries() {
+					if entry == nil || entry.GetMedia() == nil {
+						continue
+					}
+					completeAnime := entry.GetMedia().ToCompleteAnime()
+					allCompleteAnime = append(allCompleteAnime, completeAnime)
+					opts.CompleteAnimeCache.Set(completeAnime.ID, completeAnime)
+				}
 			}
 		}
 		// Handle custom sources
 		// Devnote: For now we just get them from opts.AnimeCollection but in the future we could introduce a new method for custom sources to return many CompleteAnime at once
 		// right now custom source media wont have any relations data
-		if opts.OptionalAnimeCollection != nil {
+		if opts.OptionalAnimeCollection != nil && animeCollectionWithRelations != nil {
 			for _, list := range opts.OptionalAnimeCollection.GetMediaListCollection().GetLists() {
 				if list == nil {
 					continue

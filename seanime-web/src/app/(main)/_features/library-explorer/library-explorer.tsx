@@ -76,6 +76,14 @@ interface FlattenedTreeItem {
     index: number
 }
 
+type LibraryExplorerDragPaintState = {
+    active: boolean
+    moved: boolean
+    mode: "select" | "deselect"
+    lastPath: string | null
+    startNode: LibraryExplorer_FileTreeNodeJSON | null
+}
+
 function hasMatchingFiles(userMedia: AL_BaseAnime[] | undefined, node: LibraryExplorer_FileTreeNodeJSON, filter: LibraryExplorer_Filter): boolean {
     if (node.kind === "file") {
         switch (filter) {
@@ -328,9 +336,24 @@ export function LibraryExplorer() {
 
     const [selectedPaths, setSelectedPaths] = useAtom(libraryExplorer_selectedPathsAtom)
 
+    const dragPaintState = React.useRef<LibraryExplorerDragPaintState>({
+        active: false,
+        moved: false,
+        mode: "select",
+        lastPath: null,
+        startNode: null,
+    })
+
     React.useEffect(() => {
         if (!isSelectingPaths) {
             setSelectedPaths(new Set())
+            dragPaintState.current = {
+                active: false,
+                moved: false,
+                mode: "select",
+                lastPath: null,
+                startNode: null,
+            }
         }
     }, [isSelectingPaths])
 
@@ -357,6 +380,68 @@ export function LibraryExplorer() {
 
             return newPaths
         })
+    }, [])
+
+    const applyDragPaint = React.useCallback((node: LibraryExplorer_FileTreeNodeJSON) => {
+        const paths = libraryExplorer_collectFilePaths(node)
+        if (paths.length === 0) return
+
+        const mode = dragPaintState.current.mode
+        setSelectedPaths(prev => {
+            const next = new Set(prev)
+            paths.forEach(path => {
+                if (mode === "select") next.add(path)
+                else next.delete(path)
+            })
+            return next
+        })
+    }, [])
+
+    const handleDragPaintStart = React.useCallback((node: LibraryExplorer_FileTreeNodeJSON) => {
+        if (!isSelectingPaths) return
+
+        const paths = libraryExplorer_collectFilePaths(node)
+        if (paths.length === 0) return
+
+        dragPaintState.current = {
+            active: true,
+            moved: false,
+            mode: paths.every(path => selectedPaths.has(path)) ? "deselect" : "select",
+            lastPath: node.path,
+            startNode: node,
+        }
+    }, [isSelectingPaths, selectedPaths])
+
+    const handleDragPaintEnter = React.useCallback((node: LibraryExplorer_FileTreeNodeJSON) => {
+        const state = dragPaintState.current
+        if (!state.active || state.lastPath === node.path) return
+
+        if (!state.moved) {
+            state.moved = true
+            if (state.startNode) applyDragPaint(state.startNode)
+        }
+
+        state.lastPath = node.path
+        applyDragPaint(node)
+    }, [applyDragPaint])
+
+    React.useEffect(() => {
+        const endDragPaint = () => {
+            if (!dragPaintState.current.active) return
+            dragPaintState.current.active = false
+            if (dragPaintState.current.moved) {
+                window.setTimeout(() => {
+                    dragPaintState.current.moved = false
+                }, 0)
+            }
+        }
+
+        window.addEventListener("pointerup", endDragPaint)
+        window.addEventListener("pointercancel", endDragPaint)
+        return () => {
+            window.removeEventListener("pointerup", endDragPaint)
+            window.removeEventListener("pointercancel", endDragPaint)
+        }
     }, [])
 
     const { width } = useWindowSize()
@@ -585,7 +670,7 @@ export function LibraryExplorer() {
                         )}
                     </div>
 
-                    <div className="flex-1 library-explorer-tree-container">
+                    <div className="flex-1 library-explorer-tree-container" data-vaul-no-drag={isSelectingPaths ? "" : undefined}>
                         <Virtuoso
                             ref={ref}
                             data={flattenedItems}
@@ -600,6 +685,9 @@ export function LibraryExplorer() {
                                     localFiles={fileTree?.localFiles}
                                     selectedPaths={selectedPaths}
                                     onPathSelection={handlePathSelection}
+                                    onDragPaintStart={handleDragPaintStart}
+                                    onDragPaintEnter={handleDragPaintEnter}
+                                    dragPaintState={dragPaintState}
                                     windowWidth={width}
                                     onUnmatchFiles={handleUnmatchFiles}
                                     onLockFiles={handleLockFiles}
@@ -753,6 +841,9 @@ interface VirtualizedTreeNodeProps {
     localFiles: Record<string, Anime_LocalFile> | undefined
     selectedPaths: Set<string>
     onPathSelection: (node: LibraryExplorer_FileTreeNodeJSON, checked: boolean) => void
+    onDragPaintStart: (node: LibraryExplorer_FileTreeNodeJSON) => void
+    onDragPaintEnter: (node: LibraryExplorer_FileTreeNodeJSON) => void
+    dragPaintState: React.MutableRefObject<LibraryExplorerDragPaintState>
     windowWidth: number
     onUnmatchFiles: (paths: string[]) => void
     onLockFiles: (paths: string[]) => void
@@ -773,6 +864,9 @@ const VirtualizedTreeNode = memo(({
     localFiles,
     selectedPaths,
     onPathSelection,
+    onDragPaintStart,
+    onDragPaintEnter,
+    dragPaintState,
     windowWidth,
     onUnmatchFiles,
     onLockFiles,
@@ -827,6 +921,10 @@ const VirtualizedTreeNode = memo(({
     }
 
     const handleClick = () => {
+        if (dragPaintState.current.moved) {
+            dragPaintState.current.moved = false
+            return
+        }
         onSelect(node)
         if (isDirectory && hasChildren) {
             onToggleExpand(node.path)
@@ -1130,6 +1228,12 @@ const VirtualizedTreeNode = memo(({
                             contextMenuOpen && "bg-white/[0.06]",
                         )}
                         style={{ paddingLeft }}
+                        onPointerDown={(e) => {
+                            if (e.button !== 0) return
+                            if ((e.target as HTMLElement).closest("button, input, [role='checkbox'], a, [data-no-drag]")) return
+                            onDragPaintStart(node)
+                        }}
+                        onPointerEnter={() => onDragPaintEnter(node)}
                         onClick={handleClick}
                     >
                         <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -1145,7 +1249,7 @@ const VirtualizedTreeNode = memo(({
                                 <div className="w-4 h-4 flex-none" />
                             )}
 
-                            {(isSelectingPaths && (isDirectory || isScannedFile)) && <div className="flex h-full items-center">
+                            {(isSelectingPaths && (isDirectory || isScannedFile)) && <div className="flex h-full items-center" data-no-drag>
                                 <Checkbox
                                     size="md"
                                     fieldClass="flex-shrink-0 flex items-center"

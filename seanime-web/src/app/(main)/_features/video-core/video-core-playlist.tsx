@@ -176,6 +176,52 @@ export function useVideoCorePlaylist() {
         log.info("Stream requested for ", episode.episodeNumber)
 
         if (playbackType === "torrent" || playbackType === "debrid") {
+            // A manually selected batch torrent should win over a fresh auto-select search.
+            if (autoPlayTorrent?.torrent?.isBatch && autoPlayTorrent.entry?.mediaId === playlistState.animeEntry.mediaId) {
+                log.info("Previous torrent selected for auto play", autoPlayTorrent)
+                const batchParams = getBatchSelectionParams(
+                    autoPlayTorrent.batchFiles,
+                    episode.episodeNumber,
+                    episode.aniDBEpisode,
+                )
+                if (playbackType === "torrent") {
+                    handleTorrentstreamSelection({
+                        mediaId: playlistState.animeEntry.mediaId,
+                        episodeNumber: episode.episodeNumber,
+                        aniDBEpisode: episode.aniDBEpisode,
+                        torrent: autoPlayTorrent.torrent,
+                        chosenFileIndex: batchParams.fileIndex,
+                        batchEpisodeFiles: batchParams.batchEpisodeFiles,
+                    })
+                    if (batchParams.batchEpisodeFiles) {
+                        setAutoPlayTorrent(autoPlayTorrent.torrent, playlistState.animeEntry, batchParams.batchEpisodeFiles)
+                    }
+                    updateTorrentstreamAutoplayInfo(episode)
+                } else if (playbackType === "debrid") {
+                    let fileIndex: number | undefined = undefined
+                    if (autoPlayTorrent?.batchFiles) {
+                        const file = autoPlayTorrent.batchFiles.files?.find(n => n.index === autoPlayTorrent.batchFiles!.current + 1)
+                        if (file) {
+                            fileIndex = file.index
+                        }
+                    }
+                    handleDebridstreamSelection({
+                        mediaId: playlistState.animeEntry.mediaId,
+                        episodeNumber: episode.episodeNumber,
+                        aniDBEpisode: episode.aniDBEpisode,
+                        torrent: autoPlayTorrent.torrent,
+                        chosenFileId: fileIndex !== undefined ? String(fileIndex) : "",
+                        batchEpisodeFiles: (autoPlayTorrent?.batchFiles && fileIndex !== undefined) ? {
+                            ...autoPlayTorrent.batchFiles,
+                            current: fileIndex,
+                            currentEpisodeNumber: episode.episodeNumber,
+                            currentAniDBEpisode: episode.aniDBEpisode,
+                        } : undefined,
+                    })
+                }
+                return
+            }
+
             log.info("Auto selecting torrent for ", episode.episodeNumber)
             if (playbackType === "torrent" && torrentStream_currentSessionAutoSelect) {
                 handleTorrentstreamAutoSelect({
@@ -186,7 +232,6 @@ export function useVideoCorePlaylist() {
                 updateTorrentstreamAutoplayInfo(episode)
                 return
             } else if (playbackType === "debrid" && debridStream_currentSessionAutoSelect) {
-
                 handleDebridstreamAutoSelect({
                     mediaId: playlistState.animeEntry.mediaId,
                     episodeNumber: episode.episodeNumber,
@@ -196,61 +241,16 @@ export function useVideoCorePlaylist() {
             }
         }
 
-        // If a torrent was selected for auto play (i.e. user manually select torrent with auto select file)
-        if (autoPlayTorrent?.torrent?.isBatch && autoPlayTorrent.entry?.mediaId === playlistState.animeEntry.mediaId) {
-            log.info("Previous torrent selected for auto play", autoPlayTorrent)
-            const batchParams = getBatchSelectionParams(
-                autoPlayTorrent.batchFiles,
-                episode.episodeNumber,
-                episode.aniDBEpisode,
-            )
+        setTorrentSearchEpisode(episode.episodeNumber)
+        setTorrentSearchStreamEpisode(episode)
+        log.info("Torrent search for ", episode.episodeNumber)
+        React.startTransition(() => {
             if (playbackType === "torrent") {
-                handleTorrentstreamSelection({
-                    mediaId: playlistState.animeEntry.mediaId,
-                    episodeNumber: episode.episodeNumber,
-                    aniDBEpisode: episode.aniDBEpisode,
-                    torrent: autoPlayTorrent.torrent,
-                    chosenFileIndex: batchParams.fileIndex,
-                    batchEpisodeFiles: batchParams.batchEpisodeFiles,
-                })
-                if (batchParams.batchEpisodeFiles) {
-                    setAutoPlayTorrent(autoPlayTorrent.torrent, playlistState.animeEntry, batchParams.batchEpisodeFiles)
-                }
-                updateTorrentstreamAutoplayInfo(episode)
+                setTorrentSearch(torrentStream_autoSelectFile ? "torrentstream-select" : "torrentstream-select-file")
             } else if (playbackType === "debrid") {
-                let fileIndex: number | undefined = undefined
-                if (autoPlayTorrent?.batchFiles) {
-                    const file = autoPlayTorrent.batchFiles.files?.find(n => n.index === autoPlayTorrent.batchFiles!.current + 1)
-                    if (file) {
-                        fileIndex = file.index
-                    }
-                }
-                handleDebridstreamSelection({
-                    mediaId: playlistState.animeEntry.mediaId,
-                    episodeNumber: episode.episodeNumber,
-                    aniDBEpisode: episode.aniDBEpisode,
-                    torrent: autoPlayTorrent.torrent,
-                    chosenFileId: fileIndex !== undefined ? String(fileIndex) : "",
-                    batchEpisodeFiles: (autoPlayTorrent?.batchFiles && fileIndex !== undefined) ? {
-                        ...autoPlayTorrent.batchFiles,
-                        current: fileIndex,
-                        currentEpisodeNumber: episode.episodeNumber,
-                        currentAniDBEpisode: episode.aniDBEpisode,
-                    } : undefined,
-                })
+                setTorrentSearch(debridStream_autoSelectFile ? "debridstream-select" : "debridstream-select-file")
             }
-        } else {
-            setTorrentSearchEpisode(episode.episodeNumber)
-            setTorrentSearchStreamEpisode(episode)
-            log.info("Torrent search for ", episode.episodeNumber)
-            React.startTransition(() => {
-                if (playbackType === "torrent") {
-                    setTorrentSearch(torrentStream_autoSelectFile ? "torrentstream-select" : "torrentstream-select-file")
-                } else if (playbackType === "debrid") {
-                    setTorrentSearch(debridStream_autoSelectFile ? "debridstream-select" : "debridstream-select-file")
-                }
-            })
-        }
+        })
     }
 
     const playEpisode = (which: "previous" | "next" | string) => {

@@ -1860,7 +1860,8 @@ function MpvCorePlayerContent(props: MpvCorePlayerContentProps) {
                                 {isPip && (
                                     <div
                                         data-vc-element="pip-overlay"
-                                        className="absolute top-0 left-0 w-full h-full z-[100] bg-black flex items-center justify-center"
+                                        className="absolute top-0 left-0 w-full h-full z-[100] flex items-center justify-center"
+                                        style={{ backgroundColor: "rgba(0,0,0,0.99)" }}
                                     >
                                         <Button intent="gray-outline" size="xl" onClick={() => togglePip(false)}>
                                             Exit PiP

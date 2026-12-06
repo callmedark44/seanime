@@ -189,10 +189,11 @@ func (s *AutoSelect) selectFileFromTorrentClient(
 	s.log(fmt.Sprintf("Selected file: %s", tFile.DisplayPath()))
 
 	return &Result{
-		Torrent:         addedTorrent,
-		File:            tFile,
-		AnalysisFile:    analysisFile,
-		OriginalTorrent: t,
+		Torrent:           addedTorrent,
+		File:              tFile,
+		AnalysisFile:      analysisFile,
+		OriginalTorrent:   t,
+		BatchEpisodeFiles: buildBatchEpisodeFiles(analysis, media, episodeNumber, strconv.Itoa(episodeNumber)),
 	}, nil
 }
 
@@ -262,9 +263,39 @@ func (s *AutoSelect) selectFileFromDebrid(
 	s.log(fmt.Sprintf("Selected debrid file: %s", tFile.Name))
 
 	return &Result{
-		DebridTorrent:   info,
-		DebridFileID:    tFile.ID,
-		AnalysisFile:    analysisFile,
-		OriginalTorrent: t,
+		DebridTorrent:     info,
+		DebridFileID:      tFile.ID,
+		AnalysisFile:      analysisFile,
+		OriginalTorrent:   t,
+		BatchEpisodeFiles: buildBatchEpisodeFiles(analysis, media, episodeNumber, strconv.Itoa(episodeNumber)),
 	}, nil
+}
+
+// buildBatchEpisodeFiles records the episode-to-file mapping so the torrent can be reused for later episodes.
+func buildBatchEpisodeFiles(analysis *torrentanalyzer.Analysis, media *anilist.CompleteAnime, episodeNumber int, aniDBEpisode string) *hibiketorrent.BatchEpisodeFiles {
+	if analysis == nil {
+		return nil
+	}
+	files := make([]*hibiketorrent.AnimeTorrentFile, 0)
+	for _, f := range analysis.GetFiles() {
+		localFile := f.GetLocalFile()
+		if localFile == nil || localFile.Metadata == nil || localFile.MediaId != media.ID || localFile.Metadata.Episode <= 0 {
+			continue
+		}
+		files = append(files, &hibiketorrent.AnimeTorrentFile{
+			Index:         f.GetIndex(),
+			Path:          f.GetPath(),
+			Name:          localFile.Name,
+			EpisodeNumber: localFile.Metadata.Episode,
+		})
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	return &hibiketorrent.BatchEpisodeFiles{
+		Current:              episodeNumber,
+		CurrentEpisodeNumber: episodeNumber,
+		CurrentAniDBEpisode:  aniDBEpisode,
+		Files:                files,
+	}
 }

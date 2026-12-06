@@ -30,6 +30,10 @@ export const __torrentSearch_extraProviderIdsAtom = atomWithStorage<string[]>("s
     [],
     undefined,
     { getOnInit: true })
+export const __torrentSearch_selectedProviderIdAtom = atomWithStorage<string>("sea-torrent-search-selected-provider",
+    "",
+    undefined,
+    { getOnInit: true })
 
 const retryDelays = [60_000, 120_000, 300_000]
 
@@ -61,12 +65,17 @@ export function useHandleTorrentSearch(props: TorrentSearchHookProps) {
     }, [serverStatus?.settings?.library?.torrentProvider, providerExtensions])
 
     // Gives the ability to change the selected provider extension
-    const [selectedProviderExtensionId, setSelectedProviderExtensionId] = React.useState(defaultProviderExtension?.id || "none")
+    // Remember the last provider the user picked so it sticks across entries and restarts
+    const [selectedProviderExtensionId, setSelectedProviderExtensionId] = useAtom(__torrentSearch_selectedProviderIdAtom)
 
-    // Update the selected provider only when the default provider changes
+    // Fall back to the configured default when nothing is stored or the stored provider is gone
     React.useLayoutEffect(() => {
-        setSelectedProviderExtensionId(defaultProviderExtension?.id || "none")
-    }, [defaultProviderExtension?.id])
+        if (!providerExtensions) return
+        const fallback = defaultProviderExtension?.id || "none"
+        if (!selectedProviderExtensionId || !providerExtensions.some(ext => ext.id === selectedProviderExtensionId)) {
+            setSelectedProviderExtensionId(fallback)
+        }
+    }, [providerExtensions, defaultProviderExtension?.id])
 
     // Get the selected provider extension
     const selectedProviderExtension = React.useMemo(() => {

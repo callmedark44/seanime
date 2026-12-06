@@ -22,26 +22,14 @@ export function MangaLibraryHeader({ manga }: { manga: AL_BaseManga[] }) {
 
     const image = useAtomValue(__mangaLibraryHeaderImageAtom)
     const [actualImage, setActualImage] = useState<string | null>(null)
-    const [prevImage, setPrevImage] = useState<string | null>(null)
     const [dimmed, setDimmed] = useState(false)
 
     const setHeaderManga = useSetAtom(__mangaLibraryHeaderMangaAtom)
-
-    useEffect(() => {
-        if (image != actualImage) {
-            if (actualImage === null) {
-                setActualImage(image)
-            } else {
-                setActualImage(null)
-            }
-        }
-    }, [image])
 
     React.useLayoutEffect(() => {
         const t = setTimeout(() => {
             if (image != actualImage) {
                 setActualImage(image)
-                setHeaderManga(manga.find(ep => ep?.bannerImage === image) || null)
             }
         }, 600)
 
@@ -52,7 +40,6 @@ export function MangaLibraryHeader({ manga }: { manga: AL_BaseManga[] }) {
 
     useEffect(() => {
         if (actualImage) {
-            setPrevImage(actualImage)
             setHeaderManga(manga.find(ep => ep?.bannerImage === actualImage) || null)
         }
     }, [actualImage])
@@ -125,7 +112,7 @@ export function MangaLibraryHeader({ manga }: { manga: AL_BaseManga[] }) {
                             >
                                 <MotionImage
                                     data-library-header-banner-image
-                                    src={getImageUrl(actualImage || prevImage!)}
+                                    src={getImageUrl(actualImage)}
                                     alt="banner image"
                                     fill
                                     quality={100}

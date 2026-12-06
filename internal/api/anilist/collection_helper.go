@@ -24,10 +24,13 @@ func (ac *AnimeCollection) GetListEntryFromAnimeId(id int) (*AnimeListEntry, boo
 
 	var entry *AnimeCollection_MediaListCollection_Lists_Entries
 	for _, l := range ac.MediaListCollection.Lists {
-		if l.Entries == nil || len(l.Entries) == 0 {
+		if l == nil || len(l.Entries) == 0 {
 			continue
 		}
 		for _, e := range l.Entries {
+			if e == nil || e.Media == nil {
+				continue
+			}
 			if e.Media.ID == id {
 				entry = e
 				break
@@ -49,10 +52,13 @@ func (ac *AnimeCollection) GetAllAnime() []*BaseAnime {
 	var ret []*BaseAnime
 	addedId := make(map[int]bool)
 	for _, l := range ac.MediaListCollection.Lists {
-		if l.Entries == nil || len(l.Entries) == 0 {
+		if l == nil || len(l.Entries) == 0 {
 			continue
 		}
 		for _, e := range l.Entries {
+			if e == nil || e.Media == nil {
+				continue
+			}
 			if _, ok := addedId[e.Media.ID]; !ok {
 				ret = append(ret, e.Media)
 				addedId[e.Media.ID] = true
@@ -68,10 +74,13 @@ func (ac *AnimeCollection) FindAnime(mediaId int) (*BaseAnime, bool) {
 	}
 
 	for _, l := range ac.MediaListCollection.Lists {
-		if l.Entries == nil || len(l.Entries) == 0 {
+		if l == nil || len(l.Entries) == 0 {
 			continue
 		}
 		for _, e := range l.Entries {
+			if e == nil || e.Media == nil {
+				continue
+			}
 			if e.Media.ID == mediaId {
 				return e.Media, true
 			}
@@ -88,10 +97,13 @@ func (ac *AnimeCollectionWithRelations) GetListEntryFromMediaId(id int) (*AnimeC
 
 	var entry *AnimeCollectionWithRelations_MediaListCollection_Lists_Entries
 	for _, l := range ac.MediaListCollection.Lists {
-		if l.Entries == nil || len(l.Entries) == 0 {
+		if l == nil || len(l.Entries) == 0 {
 			continue
 		}
 		for _, e := range l.Entries {
+			if e == nil || e.Media == nil {
+				continue
+			}
 			if e.Media.ID == id {
 				entry = e
 				break
@@ -110,10 +122,13 @@ func (ac *AnimeCollectionWithRelations) GetAllAnime() []*CompleteAnime {
 	var ret []*CompleteAnime
 	addedId := make(map[int]bool)
 	for _, l := range ac.MediaListCollection.Lists {
-		if l.Entries == nil || len(l.Entries) == 0 {
+		if l == nil || len(l.Entries) == 0 {
 			continue
 		}
 		for _, e := range l.Entries {
+			if e == nil || e.Media == nil {
+				continue
+			}
 			if _, ok := addedId[e.Media.ID]; !ok {
 				ret = append(ret, e.Media)
 				addedId[e.Media.ID] = true
@@ -125,10 +140,13 @@ func (ac *AnimeCollectionWithRelations) GetAllAnime() []*CompleteAnime {
 
 func (ac *AnimeCollectionWithRelations) FindAnime(mediaId int) (*CompleteAnime, bool) {
 	for _, l := range ac.MediaListCollection.Lists {
-		if l.Entries == nil || len(l.Entries) == 0 {
+		if l == nil || len(l.Entries) == 0 {
 			continue
 		}
 		for _, e := range l.Entries {
+			if e == nil || e.Media == nil {
+				continue
+			}
 			if e.Media.ID == mediaId {
 				return e.Media, true
 			}
