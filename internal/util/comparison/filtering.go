@@ -45,6 +45,10 @@ var (
 	ncRegex5 = regexp.MustCompile(`(?i)(^|(?P<show>.*?)[ _.\-(]+)\b(CM|COMMERCIAL|AD)\b ?(?P<ep>\d{1,2}) ?([ _.\-)]+(?P<title>.*))?`)
 	ncRegex6 = regexp.MustCompile(`(?i)(^|(?P<show>.*?)[ _.\-(]+)\b(CREDITLESS|NCOP|NCED|OP|ED)\b ?(?P<ep>\d{1,2}[a-z]?)? ?([ _.\-)]+(?P<title>.*))?`)
 	ncRegex7 = regexp.MustCompile(`(?i)- ?(Opening|Ending)`)
+	// Compact NC names without a boundary after the keyword, e.g. OP1a, ED2b
+	ncCompactRegex = regexp.MustCompile(`(?i)(^|(?P<show>.*?)[ _.\-(]+)(OP|NCOP|OPED|ED|NCED|CREDITLESS)\s?(?P<ep>\d{1,2}[a-z]?)`)
+	// AniDB variant suffix, e.g. OP1a, ED2b
+	ncVariantRegex = regexp.MustCompile(`(?i)\b(?:OP|NCOP|OPED|ED|NCED)\s?\d{1,2}([a-z])\b`)
 
 	// Roman numeral mapping
 	romanToNum = map[string]int{
@@ -197,6 +201,7 @@ func ValueContainsNC(val string) bool {
 		ncRegex5,
 		ncRegex6,
 		ncRegex7,
+		ncCompactRegex,
 	}
 
 	for _, regex := range regexes {
@@ -212,7 +217,7 @@ func ValueContainsNC(val string) bool {
 // Returns the prefix (e.g. "OP", "ED") and true if found
 func ExtractNCType(val string) (string, bool) {
 	// OP-type regexes OP|NCOP|OPED, CREDITLESS|NCOP|NCED|OP|ED
-	for _, re := range []*regexp.Regexp{ncRegex1, ncRegex6} {
+	for _, re := range []*regexp.Regexp{ncRegex1, ncRegex6, ncCompactRegex} {
 		matches := re.FindStringSubmatch(val)
 		if len(matches) > 0 {
 			keyword := strings.ToUpper(matches[3])
@@ -245,4 +250,12 @@ func ExtractNCType(val string) (string, bool) {
 	}
 
 	return "", false
+}
+
+// ExtractNCVariant returns the AniDB variant suffix for an NC file, e.g. "a" for OP1a.
+func ExtractNCVariant(val string) string {
+	if matches := ncVariantRegex.FindStringSubmatch(val); len(matches) > 1 {
+		return strings.ToLower(matches[1])
+	}
+	return ""
 }

@@ -217,7 +217,7 @@ func (fh *FileHydrator) hydrateGroupMetadata(
 				// Parse OP/ED type from the filename and set AniDBEpisode for better tracking
 				// e.g. "OP1", "ED2", etc.
 				if ncType, ok := comparison.ExtractNCType(lf.Name); ok {
-					lf.Metadata.AniDBEpisode = ncType + strconv.Itoa(episode)
+					lf.Metadata.AniDBEpisode = ncType + strconv.Itoa(episode) + comparison.ExtractNCVariant(lf.Name)
 				}
 			}
 

@@ -290,6 +290,18 @@ func TestValueContainsNC(t *testing.T) {
 			expected: true,
 		},
 		{
+			input:    "One Piece - OP1a",
+			expected: true,
+		},
+		{
+			input:    "One Piece - ED2b",
+			expected: true,
+		},
+		{
+			input:    "One Piece - OPED1",
+			expected: true,
+		},
+		{
 			input:    "This is a test",
 			expected: false,
 		}, {
@@ -315,6 +327,36 @@ func TestValueContainsNC(t *testing.T) {
 			result := ValueContainsNC(test.input)
 			if result != test.expected {
 				t.Errorf("ValueContainsNC() with args %v, expected %v, but got %v.", test.input, test.expected, result)
+			}
+		})
+	}
+}
+
+func TestExtractNCTypeAndVariant(t *testing.T) {
+	tests := []struct {
+		input   string
+		ncType  string
+		variant string
+	}{
+		{input: "One Piece - OP1a", ncType: "OP", variant: "a"},
+		{input: "One Piece - ED2b", ncType: "ED", variant: "b"},
+		{input: "One Piece - OP 1", ncType: "OP", variant: ""},
+		{input: "One Piece - ED 2b", ncType: "ED", variant: "b"},
+		{input: "One Piece - NCOP2", ncType: "OP", variant: ""},
+		{input: "One Piece - 1000", ncType: "", variant: ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.input, func(t *testing.T) {
+			ncType, ok := ExtractNCType(test.input)
+			if !ok {
+				ncType = ""
+			}
+			if ncType != test.ncType {
+				t.Errorf("ExtractNCType() with args %v, expected %v, but got %v.", test.input, test.ncType, ncType)
+			}
+			if variant := ExtractNCVariant(test.input); variant != test.variant {
+				t.Errorf("ExtractNCVariant() with args %v, expected %v, but got %v.", test.input, test.variant, variant)
 			}
 		})
 	}
