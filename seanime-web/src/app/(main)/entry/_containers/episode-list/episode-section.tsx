@@ -8,6 +8,7 @@ import { EpisodeListGrid, EpisodeListPaginatedGrid } from "@/app/(main)/entry/_c
 import { useAnimeEntryPageView } from "@/app/(main)/entry/_containers/anime-entry-page"
 import { EpisodeItem } from "@/app/(main)/entry/_containers/episode-list/episode-item"
 import { UndownloadedEpisodeList } from "@/app/(main)/entry/_containers/episode-list/undownloaded-episode-list"
+import { EpisodeDisplayMode, EPISODE_DISPLAY_MODE_OPTIONS, sortEpisodesForDisplay } from "@/app/(main)/entry/_lib/episode-display-mode"
 import { useHandleEpisodeSection } from "@/app/(main)/entry/_lib/handle-episode-section"
 import { useForcePlaybackMethod, useHandlePlayMedia } from "@/app/(main)/entry/_lib/handle-play-media"
 import { episodeCardCarouselItemClass } from "@/components/shared/classnames"
@@ -15,6 +16,7 @@ import { Alert } from "@/components/ui/alert"
 import { AppLayoutStack } from "@/components/ui/app-layout"
 import { Carousel, CarouselContent, CarouselDotButtons, CarouselItem } from "@/components/ui/carousel"
 import { ContextMenuItem } from "@/components/ui/context-menu"
+import { Select } from "@/components/ui/select"
 import { useThemeSettings } from "@/lib/theme/theme-hooks"
 import React from "react"
 import { IoLibrarySharp } from "react-icons/io5"
@@ -26,6 +28,18 @@ type EpisodeSectionProps = {
     bottomSection: React.ReactNode
     hideCarousel?: boolean
     maxCol?: number
+}
+
+const EPISODE_DISPLAY_MODE_KEY = "seanime-episode-display-mode"
+
+function getStoredEpisodeDisplayMode(): EpisodeDisplayMode {
+    if (typeof window === "undefined") return "normal"
+    try {
+        const value = window.localStorage.getItem(EPISODE_DISPLAY_MODE_KEY)
+        if (value === "unwatched-first" || value === "unwatched-only") return value
+    } catch {
+    }
+    return "normal"
 }
 
 export function EpisodeSection({ entry, details, bottomSection, hideCarousel, maxCol = 4 }: EpisodeSectionProps) {
@@ -47,6 +61,20 @@ export function EpisodeSection({ entry, details, bottomSection, hideCarousel, ma
     const { forcePlaybackMethodFn } = useForcePlaybackMethod()
 
     const { data: watchHistory } = useGetContinuityWatchHistory()
+
+    const [episodeDisplayMode, setEpisodeDisplayMode] = React.useState<EpisodeDisplayMode>(getStoredEpisodeDisplayMode)
+    const watchedProgress = entry.listData?.progress ?? 0
+    const mainEpisodesToDisplay = React.useMemo(
+        () => sortEpisodesForDisplay(mainEpisodes, watchedProgress, episodeDisplayMode),
+        [mainEpisodes, watchedProgress, episodeDisplayMode],
+    )
+
+    React.useEffect(() => {
+        try {
+            window.localStorage.setItem(EPISODE_DISPLAY_MODE_KEY, episodeDisplayMode)
+        } catch {
+        }
+    }, [episodeDisplayMode])
 
     const { inject, remove } = useSeaCommandInject()
 
@@ -202,25 +230,36 @@ export function EpisodeSection({ entry, details, bottomSection, hideCarousel, ma
 
 
                 <div className="space-y-10" data-episode-list-stack>
+                    <div className="flex items-center justify-between gap-3" data-episode-display-mode>
+                        <p className="text-sm text-[--muted]">Episode display</p>
+                        <Select
+                            name="episodeDisplayMode"
+                            value={episodeDisplayMode}
+                            onValueChange={value => setEpisodeDisplayMode(value as EpisodeDisplayMode)}
+                            options={EPISODE_DISPLAY_MODE_OPTIONS}
+                            className="w-[180px]"
+                        />
+                    </div>
+
                     <EpisodeListPaginatedGrid
                         maxCol={maxCol}
-                        length={mainEpisodes.length}
+                        length={mainEpisodesToDisplay.length}
                         renderItem={(index) => (
                             <EpisodeItem
-                                key={mainEpisodes[index].localFile?.path || ""}
-                                episode={mainEpisodes[index]}
+                                key={mainEpisodesToDisplay[index].localFile?.path || ""}
+                                episode={mainEpisodesToDisplay[index]}
                                 media={media}
-                                isWatched={!!entry.listData?.progress && entry.listData.progress >= mainEpisodes[index].progressNumber}
-                                watchedProgress={entry.listData?.progress}
-                                onPlay={({ path, mediaId }) => playMediaFile({ path, mediaId, episode: mainEpisodes[index] })}
+                                isWatched={!!watchedProgress && watchedProgress >= mainEpisodesToDisplay[index].progressNumber}
+                                watchedProgress={watchedProgress}
+                                onPlay={({ path, mediaId }) => playMediaFile({ path, mediaId, episode: mainEpisodesToDisplay[index] })}
                                 onPlayExternally={!isUsingNativePlayer ? undefined : ({ path, mediaId }) => forcePlaybackMethodFn("playbackmanager",
                                     () => playMediaFile({
                                         path,
                                         mediaId,
-                                        episode: mainEpisodes[index],
+                                        episode: mainEpisodesToDisplay[index],
                                     }))}
-                                percentageComplete={getEpisodePercentageComplete(watchHistory, entry.mediaId, mainEpisodes[index].episodeNumber)}
-                                minutesRemaining={getEpisodeMinutesRemaining(watchHistory, entry.mediaId, mainEpisodes[index].episodeNumber)}
+                                percentageComplete={getEpisodePercentageComplete(watchHistory, entry.mediaId, mainEpisodesToDisplay[index].episodeNumber)}
+                                minutesRemaining={getEpisodeMinutesRemaining(watchHistory, entry.mediaId, mainEpisodesToDisplay[index].episodeNumber)}
                             />
                         )}
                     />
