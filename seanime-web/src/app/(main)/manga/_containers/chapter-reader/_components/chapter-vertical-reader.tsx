@@ -176,8 +176,21 @@ export function MangaVerticalReader({ pageContainer, onNextChapter, onPreviousCh
             }
         }
 
+        // Wheel events on the reader border land outside the scrollable inner container.
+        const outerContainer = (container.closest("[data-chapter-reader-drawer-content]") ?? container.parentElement) as HTMLElement | null
+        const handleOuterWheel = (event: WheelEvent) => {
+            if (event.target instanceof Node && container.contains(event.target)) return
+            if (container.scrollHeight <= container.clientHeight) return
+            event.preventDefault()
+            container.scrollBy({ top: event.deltaY })
+        }
+
         container.addEventListener("wheel", handleWheel, { passive: false })
-        return () => container.removeEventListener("wheel", handleWheel)
+        outerContainer?.addEventListener("wheel", handleOuterWheel, { passive: false })
+        return () => {
+            container.removeEventListener("wheel", handleWheel)
+            outerContainer?.removeEventListener("wheel", handleOuterWheel)
+        }
     }, [onNextChapter, onPreviousChapter, pageContainer?.pages])
 
     // Page navigation
