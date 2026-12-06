@@ -476,6 +476,7 @@ func (sp *SimulatedPlatform) GetAnimeCollection(ctx context.Context, bypassCache
 	if !bypassCache && sp.animeCollection != nil {
 		event := new(platform.GetCachedAnimeCollectionEvent)
 		event.AnimeCollection = sp.animeCollection
+		sp.helper.MergeCustomSourceAnimeEntries(event.AnimeCollection)
 		err := hook.GlobalHookManager.OnGetCachedAnimeCollection().Trigger(event)
 		if err != nil {
 			return nil, err
@@ -607,6 +608,7 @@ func (sp *SimulatedPlatform) GetMangaCollection(ctx context.Context, bypassCache
 	if !bypassCache && sp.mangaCollection != nil {
 		event := new(platform.GetCachedMangaCollectionEvent)
 		event.MangaCollection = sp.mangaCollection
+		sp.helper.MergeCustomSourceMangaEntries(event.MangaCollection)
 		err := hook.GlobalHookManager.OnGetCachedMangaCollection().Trigger(event)
 		if err != nil {
 			return nil, err

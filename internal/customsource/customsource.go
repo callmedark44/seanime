@@ -749,6 +749,25 @@ func (m *Manager) DeleteEntry(_ context.Context, mediaID int, _ int) error {
 
 // MergeAnimeEntries merges custom source anime entries into the anime collection
 func (m *Manager) MergeAnimeEntries(collection *anilist.AnimeCollection) {
+	if collection == nil || collection.MediaListCollection == nil {
+		return
+	}
+
+	// Remove previously merged entries so cached collections can be merged again safely.
+	for _, list := range collection.MediaListCollection.Lists {
+		if list == nil {
+			continue
+		}
+		filtered := list.Entries[:0]
+		for _, entry := range list.Entries {
+			if entry != nil && entry.Media != nil && IsExtensionId(entry.Media.ID) {
+				continue
+			}
+			filtered = append(filtered, entry)
+		}
+		list.Entries = filtered
+	}
+
 	customEntries, ok := m.GetCustomSourceAnimeEntries()
 	if !ok {
 		return
@@ -835,6 +854,25 @@ func (m *Manager) MergeAnimeEntries(collection *anilist.AnimeCollection) {
 
 // MergeMangaEntries merges custom source manga entries into the manga collection
 func (m *Manager) MergeMangaEntries(collection *anilist.MangaCollection) {
+	if collection == nil || collection.MediaListCollection == nil {
+		return
+	}
+
+	// Remove previously merged entries so cached collections can be merged again safely.
+	for _, list := range collection.MediaListCollection.Lists {
+		if list == nil {
+			continue
+		}
+		filtered := list.Entries[:0]
+		for _, entry := range list.Entries {
+			if entry != nil && entry.Media != nil && IsExtensionId(entry.Media.ID) {
+				continue
+			}
+			filtered = append(filtered, entry)
+		}
+		list.Entries = filtered
+	}
+
 	customEntries, ok := m.GetCustomSourceMangaCollection()
 	if !ok {
 		return

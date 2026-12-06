@@ -349,6 +349,7 @@ func (ap *AnilistPlatform) GetAnimeCollection(ctx context.Context, bypassCache b
 	if !bypassCache && ap.animeCollection.IsPresent() {
 		event := new(platform.GetCachedAnimeCollectionEvent)
 		event.AnimeCollection = ap.animeCollection.MustGet()
+		ap.helper.MergeCustomSourceAnimeEntries(event.AnimeCollection)
 		err := hook.GlobalHookManager.OnGetCachedAnimeCollection().Trigger(event)
 		if err != nil {
 			return nil, err
@@ -488,6 +489,7 @@ func (ap *AnilistPlatform) GetMangaCollection(ctx context.Context, bypassCache b
 	if !bypassCache && ap.mangaCollection.IsPresent() {
 		event := new(platform.GetCachedMangaCollectionEvent)
 		event.MangaCollection = ap.mangaCollection.MustGet()
+		ap.helper.MergeCustomSourceMangaEntries(event.MangaCollection)
 		err := hook.GlobalHookManager.OnGetCachedMangaCollection().Trigger(event)
 		if err != nil {
 			return nil, err

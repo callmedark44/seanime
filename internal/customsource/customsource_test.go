@@ -299,6 +299,8 @@ func TestMergeAnimeEntries(t *testing.T) {
 
 	// Merge keeps the existing AniList lists and appends a generated list for the custom source status bucket.
 	manager.MergeAnimeEntries(collection)
+	// Merging again must replace the custom entry instead of duplicating it.
+	manager.MergeAnimeEntries(collection)
 
 	require.Len(t, collection.MediaListCollection.Lists, 2)
 	currentList := findAnimeListByStatus(t, collection, anilist.MediaListStatusCurrent)
