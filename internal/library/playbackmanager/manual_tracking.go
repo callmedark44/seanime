@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"seanime/internal/api/anilist"
+	discordrpc_presence "seanime/internal/discordrpc/presence"
 	"seanime/internal/events"
 	"seanime/internal/util"
 	"time"
@@ -35,6 +36,10 @@ func (pm *PlaybackManager) CancelManualProgressTracking() {
 	if pm.manualTrackingCtxCancel != nil {
 		pm.manualTrackingCtxCancel()
 		pm.currentManualTrackingState = mo.None[*ManualTrackingState]()
+	}
+
+	if pm.discordPresence != nil && !pm.isOfflineRef.Get() {
+		go pm.discordPresence.Close()
 	}
 }
 
@@ -102,6 +107,17 @@ func (pm *PlaybackManager) StartManualProgressTracking(opts *StartManualProgress
 		Int("currentProgress", currentProgress).
 		Int("totalEpisodes", totalEpisodes).
 		Msg("playback manager: Starting manual progress tracking")
+
+	// ------- Discord ------- //
+	if pm.discordPresence != nil && !pm.isOfflineRef.Get() {
+		go pm.discordPresence.SetAnimeActivity(discordrpc_presence.NewAnimeActivity(
+			media,
+			opts.EpisodeNumber,
+			"",
+			0,
+			0,
+		))
+	}
 
 	// Start sending the manual tracking events
 	pm.manualTrackingWg.Add(1)
