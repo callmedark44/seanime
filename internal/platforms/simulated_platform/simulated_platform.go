@@ -912,15 +912,13 @@ func shouldRefreshSimulatedMedia(entryStatus *anilist.MediaListStatus, mediaStat
 		return false
 	}
 
-	// todo: expand when anilist rate limits are less dogshit
 	switch *entryStatus {
-	case anilist.MediaListStatusCurrent:
-	default:
+	case anilist.MediaListStatusCompleted, anilist.MediaListStatusDropped:
 		return false
 	}
 
 	switch *mediaStatus {
-	case anilist.MediaStatusReleasing:
+	case anilist.MediaStatusReleasing, anilist.MediaStatusNotYetReleased:
 		return true
 	default:
 		return false
