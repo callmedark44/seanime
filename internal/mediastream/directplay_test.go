@@ -102,3 +102,45 @@ func TestServeEchoDirectPlayWithoutHashServesLoadedFile(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "episode-14-content", rec.Body.String())
 }
+
+func serveEchoFile(t *testing.T, repo *Repository, filePath string, roots []string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	e := echo.New()
+	rec := httptest.NewRecorder()
+	c := e.NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/mediastream/file", nil), rec)
+	require.NoError(t, repo.ServeEchoFile(c, filePath, "1", roots))
+
+	return rec
+}
+
+func TestServeEchoFileRejectsSymlinkOutsideLibrary(t *testing.T) {
+	libDir := t.TempDir()
+	outsideDir := t.TempDir()
+	secretPath := filepath.Join(outsideDir, "secret.txt")
+	require.NoError(t, os.WriteFile(secretPath, []byte("do-not-serve"), 0644))
+
+	linkPath := filepath.Join(libDir, "episode.mkv")
+	require.NoError(t, os.Symlink(secretPath, linkPath))
+
+	repo := &Repository{logger: testutil.NewTestEnv(t).Logger()}
+	rec := serveEchoFile(t, repo, linkPath, []string{libDir})
+
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	require.NotContains(t, rec.Body.String(), "do-not-serve")
+}
+
+func TestServeEchoFileAllowsFileUnderSymlinkedLibraryRoot(t *testing.T) {
+	realLibDir := t.TempDir()
+	filePath := filepath.Join(realLibDir, "episode.mkv")
+	require.NoError(t, os.WriteFile(filePath, []byte("episode-content"), 0644))
+
+	symlinkedLibDir := filepath.Join(t.TempDir(), "library")
+	require.NoError(t, os.Symlink(realLibDir, symlinkedLibDir))
+
+	repo := &Repository{logger: testutil.NewTestEnv(t).Logger()}
+	rec := serveEchoFile(t, repo, filePath, []string{symlinkedLibDir})
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "episode-content", rec.Body.String())
+}

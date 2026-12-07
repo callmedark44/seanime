@@ -283,3 +283,23 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (fn roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return fn(req)
 }
+
+func TestProxyRejectsPrivateTargetsInDefaultMode(t *testing.T) {
+	security.SetSecureMode("")
+	t.Cleanup(func() { security.SetSecureMode("") })
+
+	rec := runProxy(t, http.MethodGet, "http://127.0.0.1:43211/internal", nil, nil)
+
+	require.Equal(t, http.StatusForbidden, rec.Code)
+}
+
+func TestProxyRejectsPrivateRedirects(t *testing.T) {
+	proxy := &videoProxy{}
+	client := proxy.newClient(false, false)
+
+	req, err := http.NewRequest(http.MethodGet, "http://169.254.169.254/latest/meta-data", nil)
+	require.NoError(t, err)
+
+	err = client.CheckRedirect(req, nil)
+	require.ErrorIs(t, err, errVideoProxyRedirectBlocked)
+}

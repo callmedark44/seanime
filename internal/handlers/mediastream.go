@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"seanime/internal/database/models"
 	"seanime/internal/mediastream"
 	"seanime/internal/util"
@@ -259,10 +260,19 @@ func (h *Handler) HandleMediastreamLocalSubtitles(c echo.Context) error {
 		return err
 	}
 
+	resolvedPath, err := filepath.EvalSymlinks(fp)
+	if err != nil {
+		return c.NoContent(http.StatusNotFound)
+	}
+
 	libraryPaths := h.App.Settings.GetLibrary().GetLibraryPaths()
 	inLibrary := false
 	for _, libraryPath := range libraryPaths {
-		if util.IsFileUnderDir(fp, libraryPath) {
+		resolvedLibraryPath, err := filepath.EvalSymlinks(libraryPath)
+		if err != nil {
+			continue
+		}
+		if util.IsFileUnderDir(resolvedPath, resolvedLibraryPath) {
 			inLibrary = true
 			break
 		}
@@ -271,7 +281,7 @@ func (h *Handler) HandleMediastreamLocalSubtitles(c echo.Context) error {
 		return c.NoContent(http.StatusNotFound)
 	}
 
-	files, err := util.FindLocalSubtitleFiles(fp)
+	files, err := util.FindLocalSubtitleFiles(resolvedPath)
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}

@@ -40,10 +40,20 @@ func (r *Repository) ServeEchoFile(c echo.Context, rawFilePath string, clientId 
 
 	filePath = util.ResolvePhysicalPath(filePath)
 
+	// Resolve symlinks before the library check so a link cannot escape the library root.
+	resolvedFilePath, err := filepath.EvalSymlinks(filePath)
+	if err != nil {
+		return c.NoContent(http.StatusNotFound)
+	}
+
 	// Make sure the file is in the library directories
 	inLibrary := false
 	for _, libraryPath := range libraryPaths {
-		if util.IsFileUnderDir(filePath, libraryPath) {
+		resolvedLibraryPath, err := filepath.EvalSymlinks(libraryPath)
+		if err != nil {
+			continue
+		}
+		if util.IsFileUnderDir(resolvedFilePath, resolvedLibraryPath) {
 			inLibrary = true
 			break
 		}
@@ -52,6 +62,8 @@ func (r *Repository) ServeEchoFile(c echo.Context, rawFilePath string, clientId 
 	if !inLibrary {
 		return c.NoContent(http.StatusNotFound)
 	}
+
+	filePath = resolvedFilePath
 
 	r.logger.Trace().Str("filepath", filePath).Str("payload", rawFilePath).Msg("mediastream: Served file")
 	// Content disposition

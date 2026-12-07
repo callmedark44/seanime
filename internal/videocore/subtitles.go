@@ -3,7 +3,9 @@ package videocore
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"seanime/internal/mkvparser"
+	"seanime/internal/security"
 	"seanime/internal/util"
 	"seanime/internal/util/netproxy"
 	"strings"
@@ -15,6 +17,15 @@ import (
 func (vc *VideoCore) FetchAndConvertSubsTo(url string, to int) (string, error) {
 	client := req.C().SetProxy(netproxy.Func)
 	client.SetTimeout(30 * time.Second)
+	client.SetRedirectPolicy(func(redirectReq *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if err := security.ValidateOutboundUrlAlways(redirectReq.URL.String()); err != nil {
+			return err
+		}
+		return nil
+	})
 	resp := client.Get(url).Do()
 
 	if resp.IsErrorState() {

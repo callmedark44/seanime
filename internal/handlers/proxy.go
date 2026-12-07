@@ -109,10 +109,8 @@ func (p *videoProxy) newClient(verifyTLS bool, allowHTTP2 bool) *http.Client {
 				return errors.New("stopped after 10 redirects")
 			}
 
-			if verifyTLS {
-				if err := security.ValidateOutboundUrl(req.URL.String()); err != nil {
-					return fmt.Errorf("%w: %w", errVideoProxyRedirectBlocked, err)
-				}
+			if err := security.ValidateOutboundUrlAlways(req.URL.String()); err != nil {
+				return fmt.Errorf("%w: %w", errVideoProxyRedirectBlocked, err)
 			}
 
 			return nil
@@ -217,7 +215,7 @@ func (h *Handler) VideoProxy(c echo.Context) (err error) {
 		return h.RespondWithStatusError(c, http.StatusBadRequest, err)
 	}
 
-	if err := security.ValidateOutboundUrl(parsedURL.String()); err != nil {
+	if err := security.ValidateOutboundUrlAlways(parsedURL.String()); err != nil {
 		return h.RespondWithStatusError(c, http.StatusForbidden, err)
 	}
 

@@ -94,7 +94,7 @@ func (h *Handler) HandleDirectstreamConvertSubs(c echo.Context) error {
 	}
 
 	// Convert from url
-	if err := security.ValidateOutboundUrl(b.Url); err != nil {
+	if err := security.ValidateOutboundUrlAlways(b.Url); err != nil {
 		return h.RespondWithStatusError(c, echo.ErrForbidden.Code, err)
 	}
 
