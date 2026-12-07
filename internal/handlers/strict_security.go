@@ -109,12 +109,16 @@ func (h *Handler) strictFilesystemRoots() []string {
 }
 
 func isStrictFsPathAllowed(rawPath string, roots []string) bool {
-	path := normalizeStrictPath(rawPath)
+	path := resolveStrictPath(rawPath)
 	if path == "" {
 		return false
 	}
 
 	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		root = resolveStrictPath(root)
 		if root == "" {
 			continue
 		}
@@ -124,6 +128,37 @@ func isStrictFsPathAllowed(rawPath string, roots []string) bool {
 	}
 
 	return false
+}
+
+// resolveStrictPath resolves symlinks in the existing parts of a path so a link cannot escape an allowed root.
+func resolveStrictPath(rawPath string) string {
+	path := normalizeStrictPath(rawPath)
+	if path == "" {
+		return ""
+	}
+
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return filepath.Clean(resolved)
+	}
+
+	// The path may not exist yet (e.g. a download destination); resolve the nearest existing parent.
+	parent := path
+	var suffix []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+			for i := len(suffix) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, suffix[i])
+			}
+			return filepath.Clean(resolved)
+		}
+
+		next := filepath.Dir(parent)
+		if next == parent {
+			return path
+		}
+		suffix = append(suffix, filepath.Base(parent))
+		parent = next
+	}
 }
 
 func appendStrictRoot(roots []string, rawPath string) []string {
