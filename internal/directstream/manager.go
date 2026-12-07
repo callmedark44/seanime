@@ -15,6 +15,7 @@ import (
 	"seanime/internal/util"
 	"seanime/internal/util/result"
 	"seanime/internal/videocore"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,7 @@ type (
 		platformRef                *util.Ref[platform.Platform]
 		refreshAnimeCollectionFunc func()                                      // This function is called to refresh the AniList collection
 		hmacTokenFunc              func(endpoint string, symbol string) string // Generates HMAC token query param for stream URLs
+		serverURLFunc              func() string                               // Resolves the server base URL for external players
 
 		nativePlayer         *nativeplayer.NativePlayer
 		videoCore            *videocore.VideoCore
@@ -95,6 +97,7 @@ type (
 		VideoCore                  *videocore.VideoCore
 		MediacoreCoordinator       *mediacore.Coordinator
 		HMACTokenFunc              func(endpoint string, symbol string) string
+		ServerURL                  func() string
 	}
 )
 
@@ -108,6 +111,7 @@ func NewManager(options NewManagerOptions) *Manager {
 		platformRef:                options.PlatformRef,
 		refreshAnimeCollectionFunc: options.RefreshAnimeCollectionFunc,
 		hmacTokenFunc:              options.HMACTokenFunc,
+		serverURLFunc:              options.ServerURL,
 		isOfflineRef:               options.IsOfflineRef,
 		currentStream:              mo.None[Stream](),
 		nativePlayer:               options.NativePlayer,
@@ -160,6 +164,14 @@ func (m *Manager) GetHMACTokenQueryParam(endpoint string, symbol string) string 
 		return m.hmacTokenFunc(endpoint, symbol)
 	}
 	return ""
+}
+
+// ResolveStreamURL replaces the server URL placeholder for playback outside the native player.
+func (m *Manager) ResolveStreamURL(streamURL string, base string) string {
+	if base == "" && m.serverURLFunc != nil {
+		base = m.serverURLFunc()
+	}
+	return strings.ReplaceAll(streamURL, "{{SERVER_URL}}", strings.TrimSuffix(base, "/"))
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

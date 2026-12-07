@@ -10,6 +10,8 @@ import (
 	"seanime/internal/mkvparser"
 	"seanime/internal/player"
 	"seanime/internal/util/result"
+
+	"github.com/samber/mo"
 )
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -55,8 +57,7 @@ type PlayDebridStreamOptions struct {
 	RefreshStreamUrl func() (string, error)
 }
 
-// PlayDebridStream is used by a module to load a new debrid stream.
-func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts PlayDebridStreamOptions) error {
+func (m *Manager) newDebridStream(filepath string, opts PlayDebridStreamOptions) (*DebridStream, error) {
 	episodeCollection, err := anime.NewEpisodeCollection(anime.NewEpisodeCollectionOptions{
 		AnimeMetadata:       nil,
 		Media:               opts.Media,
@@ -64,15 +65,15 @@ func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts Pl
 		Logger:              m.Logger,
 	})
 	if err != nil {
-		return fmt.Errorf("cannot play local file, could not create episode collection: %w", err)
+		return nil, fmt.Errorf("cannot play local file, could not create episode collection: %w", err)
 	}
 
 	episode, ok := episodeCollection.FindEpisodeByAniDB(opts.AnidbEpisode)
 	if !ok {
-		return fmt.Errorf("cannot play debrid stream, could not find episode: %s", opts.AnidbEpisode)
+		return nil, fmt.Errorf("cannot play debrid stream, could not find episode: %s", opts.AnidbEpisode)
 	}
 
-	stream := &DebridStream{
+	return &DebridStream{
 		torrent: opts.Torrent,
 		httpBaseStream: httpBaseStream{
 			streamUrl:        opts.StreamUrl,
@@ -91,6 +92,14 @@ func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts Pl
 			},
 		},
 		streamReadyCh: make(chan struct{}),
+	}, nil
+}
+
+// PlayDebridStream is used by a module to load a new debrid stream.
+func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts PlayDebridStreamOptions) error {
+	stream, err := m.newDebridStream(filepath, opts)
+	if err != nil {
+		return err
 	}
 
 	go func() {
@@ -98,4 +107,46 @@ func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts Pl
 	}()
 
 	return nil
+}
+
+// PlayDebridStreamForExternal prepares a debrid stream behind the local retrying proxy.
+// The returned playback info can be sent to an external player instead of the raw CDN URL.
+func (m *Manager) PlayDebridStreamForExternal(filepath string, opts PlayDebridStreamOptions) (*player.PlaybackInfo, error) {
+	stream, err := m.newDebridStream(filepath, opts)
+	if err != nil {
+		return nil, err
+	}
+	stream.setPlaybackTarget(PlaybackTargetMpvCore)
+
+	playbackCtx, cancel := context.WithCancel(context.Background())
+	stream.setPlaybackCancelFunc(cancel)
+
+	m.playbackMu.Lock()
+	previousStream, previousCancel, _ := m.releaseCurrentStreamLocked(nil)
+	m.clearPreparationLocked()
+	m.clearCurrentPlaybackIdentityLocked()
+	m.currentStream = mo.Some[Stream](stream)
+	m.playbackCtx = playbackCtx
+	m.playbackCtxCancelFunc = cancel
+	m.currentPlaybackTarget = PlaybackTargetMpvCore
+	m.playbackMu.Unlock()
+
+	m.cancelAndTerminateStream(previousStream, previousCancel)
+
+	playbackInfo, err := stream.LoadPlaybackInfo()
+	if err != nil {
+		m.unloadStream(stream)
+		return nil, err
+	}
+
+	m.playbackMu.Lock()
+	if !m.isCurrentStreamLocked(stream) {
+		m.playbackMu.Unlock()
+		return nil, fmt.Errorf("debrid stream was replaced while preparing")
+	}
+	m.currentPlaybackId = playbackInfo.ID
+	m.currentPlaybackClient = stream.ClientId()
+	m.playbackMu.Unlock()
+
+	return playbackInfo, nil
 }

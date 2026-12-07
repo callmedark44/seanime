@@ -424,6 +424,43 @@ func (s *StreamManager) startStream(ctx context.Context, opts *StartStreamOption
 			return
 		}
 
+		// External players cannot retry or refresh CDN URLs themselves.
+		// Route them through the local directstream proxy, which handles 429 retries and URL refresh.
+		if playbackType == PlaybackTypeDefault || playbackType == PlaybackTypeExternalPlayer {
+			playbackInfo, proxyErr := s.repository.directStreamManager.PlayDebridStreamForExternal(filepath, directstream.PlayDebridStreamOptions{
+				StreamUrl:    streamUrl,
+				MediaId:      media.ID,
+				AnidbEpisode: opts.AniDBEpisode,
+				Media:        media,
+				Torrent:      selectedTorrent,
+				FileId:       fileId,
+				UserAgent:    opts.UserAgent,
+				ClientId:     opts.ClientId,
+				AutoSelect:   false,
+				RefreshStreamUrl: func() (string, error) {
+					return provider.GetTorrentDownloadUrl(debrid.DownloadTorrentOptions{
+						ID:     torrentItemId,
+						FileId: fileId,
+					})
+				},
+			})
+			if proxyErr != nil {
+				s.repository.logger.Error().Err(proxyErr).Msg("debridstream: Failed to prepare external stream proxy")
+				s.repository.wsEventManager.SendEvent(events.DebridStreamState, StreamState{
+					Status:      StreamStatusFailed,
+					TorrentName: selectedTorrent.Name,
+					Message:     fmt.Sprintf("Failed to prepare stream, %v", proxyErr),
+				})
+				s.repository.wsEventManager.SendEvent(events.HideIndefiniteLoader, "debridstream")
+				return
+			}
+			baseURL := ""
+			if playbackType == PlaybackTypeExternalPlayer {
+				baseURL = "{{SCHEME}}://{{HOST}}"
+			}
+			streamUrl = s.repository.directStreamManager.ResolveStreamURL(playbackInfo.StreamURL, baseURL)
+		}
+
 		s.currentStreamUrl = streamUrl
 
 		switch playbackType {

@@ -309,6 +309,9 @@ func (a *App) initModulesOnce() {
 			}
 			return qp
 		},
+		ServerURL: func() string {
+			return a.Config.GetServerURI("127.0.0.1")
+		},
 	})
 
 	// +---------------------+
