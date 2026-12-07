@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"seanime/internal/security"
 	"testing"
 
 	"github.com/dop251/goja"
@@ -450,4 +451,13 @@ func TestIsURLAllowed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateFetchRedirectRejectsPrivateAddressInStrictMode(t *testing.T) {
+	previous := security.GlobalSecurityContext.Get()
+	t.Cleanup(func() { security.GlobalSecurityContext.Set(previous) })
+	security.SetSecureMode(security.SecureModeStrict)
+
+	request := httptest.NewRequest(http.MethodGet, "http://169.254.169.254/latest/meta-data", nil)
+	require.Error(t, validateFetchRedirect(request, nil))
 }

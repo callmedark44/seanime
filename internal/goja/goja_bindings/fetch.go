@@ -3,6 +3,7 @@ package goja_bindings
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -292,6 +293,13 @@ func isAniListURL(rawURL string) bool {
 	return host == "anilist.co" || host == "graphql.anilist.co"
 }
 
+func validateFetchRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return security.ValidateOutboundUrl(req.URL.String())
+}
+
 func (f *Fetch) Fetch(call goja.FunctionCall) goja.Value {
 	defer func() {
 		if r := recover(); r != nil {
@@ -452,6 +460,8 @@ func (f *Fetch) Fetch(call goja.FunctionCall) goja.Value {
 		// Create request with timeout
 		reqClient := client.Clone().SetTimeout(time.Duration(options.Timeout) * time.Second)
 		switch options.Redirect {
+		case "follow":
+			reqClient.SetRedirectPolicy(validateFetchRedirect)
 		case "manual":
 			reqClient.SetRedirectPolicy(req.NoRedirectPolicy())
 		case "error":
@@ -556,13 +566,18 @@ func (f *Fetch) Fetch(call goja.FunctionCall) goja.Value {
 }
 
 func (f *fetchResult) toGojaObject(vm *goja.Runtime) *goja.Object {
+	finalURL := f.originalURL
+	if f.response.Response != nil && f.response.Response.Request != nil {
+		finalURL = f.response.Response.Request.URL.String()
+	}
+
 	obj := vm.NewObject()
 	_ = obj.Set("status", f.response.StatusCode)
 	_ = obj.Set("statusText", f.response.Status)
 	_ = obj.Set("method", f.request.Method)
 	_ = obj.Set("rawHeaders", f.response.Header)
 	_ = obj.Set("ok", f.response.IsSuccessState())
-	_ = obj.Set("url", f.response.Request.URL.String())
+	_ = obj.Set("url", finalURL)
 	_ = obj.Set("body", f.body)
 
 	headers := make(map[string]string)
@@ -578,7 +593,7 @@ func (f *fetchResult) toGojaObject(vm *goja.Runtime) *goja.Object {
 		cookies[cookie.Name] = cookie.Value
 	}
 	_ = obj.Set("cookies", cookies)
-	_ = obj.Set("redirected", f.originalURL != "" && f.response.Request != nil && f.response.Request.URL.String() != f.originalURL)
+	_ = obj.Set("redirected", f.originalURL != "" && finalURL != f.originalURL)
 	_ = obj.Set("contentType", f.response.Header.Get("Content-Type"))
 	_ = obj.Set("contentLength", f.response.ContentLength)
 
