@@ -2,6 +2,7 @@ package customsource
 
 import (
 	"context"
+	"errors"
 	"seanime/internal/api/anilist"
 	"seanime/internal/api/metadata"
 	"seanime/internal/extension"
@@ -176,6 +177,37 @@ func TestGetCustomSourceAnimeEntriesRefreshesMedia(t *testing.T) {
 	require.NotContains(t, entries, "missing-ext")
 	require.Equal(t, "Fresh Title", *entries["anime-ext"][101].Media.Title.English)
 	require.Equal(t, "https://example.com/fresh", *entries["anime-ext"][101].Media.SiteURL)
+}
+
+// Verifies that a failed provider refresh keeps the stored media, so entries do not disappear when extensions are not ready (e.g. after a restart).
+func TestGetCustomSourceEntriesKeepsStoredMediaWhenProviderFails(t *testing.T) {
+	provider := &fakeCustomSourceProvider{
+		extensionIdentifier: 14,
+		animeErr:            errors.New("extension unavailable"),
+		mangaErr:            errors.New("extension unavailable"),
+	}
+	manager := newCustomSourceTestManager(t, customSourceTestExtension{
+		id:         "offline-ext",
+		identifier: 14,
+		provider:   provider,
+	})
+
+	require.NoError(t, manager.SaveCustomSourceAnimeEntries("offline-ext", map[int]*anilist.AnimeListEntry{
+		201: {ID: 201, Media: newBaseAnime(201, "Stored Anime", "https://example.com/anime/201")},
+	}))
+	require.NoError(t, manager.SaveCustomSourceMangaEntries("offline-ext", map[int]*anilist.MangaListEntry{
+		202: {ID: 202, Media: newBaseManga(202, "Stored Manga", "https://example.com/manga/202")},
+	}))
+
+	animeEntries, ok := manager.GetCustomSourceAnimeEntries()
+	require.True(t, ok)
+	require.Contains(t, animeEntries, "offline-ext")
+	require.Equal(t, "Stored Anime", *animeEntries["offline-ext"][201].Media.Title.English)
+
+	mangaEntries, ok := manager.GetCustomSourceMangaCollection()
+	require.True(t, ok)
+	require.Contains(t, mangaEntries, "offline-ext")
+	require.Equal(t, "Stored Manga", *mangaEntries["offline-ext"][202].Media.Title.English)
 }
 
 // Verifies the main anime mutation lifecycle end to end:

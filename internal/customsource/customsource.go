@@ -414,7 +414,12 @@ func (m *Manager) GetCustomSourceAnimeEntries() (map[string]map[int]*anilist.Ani
 		if len(localIds) > 0 {
 			// Fetch fresh media data from the extension
 			media, err := customSource.GetProvider().GetAnime(context.Background(), localIds)
-			if err == nil {
+			if err != nil {
+				// Keep the stored entry when the extension is unavailable (e.g. during startup) instead of hiding the user's list.
+				for localId, entry := range entries {
+					refreshedEntries[localId] = entry
+				}
+			} else {
 				mediaMap := make(map[int]*anilist.BaseAnime)
 				for _, m := range media {
 					mediaMap[m.ID] = m
@@ -426,8 +431,9 @@ func (m *Manager) GetCustomSourceAnimeEntries() (map[string]map[int]*anilist.Ani
 						updatedEntry := *entry
 						updatedEntry.Media = freshMedia
 						refreshedEntries[localId] = &updatedEntry
+					} else {
+						refreshedEntries[localId] = entry
 					}
-					// If media not found, skip this entry (it might have been removed from the extension)
 				}
 			}
 		}
@@ -472,7 +478,12 @@ func (m *Manager) GetCustomSourceMangaCollection() (map[string]map[int]*anilist.
 		if len(localIds) > 0 {
 			// Fetch fresh media data from the extension
 			media, err := customSource.GetProvider().GetManga(context.Background(), localIds)
-			if err == nil {
+			if err != nil {
+				// Keep the stored entry when the extension is unavailable (e.g. during startup) instead of hiding the user's list.
+				for localId, entry := range entries {
+					refreshedEntries[localId] = entry
+				}
+			} else {
 				mediaMap := make(map[int]*anilist.BaseManga)
 				for _, m := range media {
 					mediaMap[m.ID] = m
@@ -484,8 +495,9 @@ func (m *Manager) GetCustomSourceMangaCollection() (map[string]map[int]*anilist.
 						updatedEntry := *entry
 						updatedEntry.Media = freshMedia
 						refreshedEntries[localId] = &updatedEntry
+					} else {
+						refreshedEntries[localId] = entry
 					}
-					// If media not found, skip this entry (it might have been removed from the extension)
 				}
 			}
 		}
