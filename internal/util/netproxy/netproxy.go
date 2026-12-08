@@ -76,6 +76,73 @@ func Func(req *http.Request) (*url.URL, error) {
 	return http.ProxyFromEnvironment(req)
 }
 
+// Endpoint returns the host:port of the proxy Func would use for a
+// non-loopback request, or "" when no proxy is configured.
+func Endpoint() string {
+	if u := current.Load(); u != nil {
+		return endpointOf(u)
+	}
+	req, _ := http.NewRequest(http.MethodGet, "https://example.com", nil)
+	if u, err := http.ProxyFromEnvironment(req); err == nil && u != nil {
+		return endpointOf(u)
+	}
+	return ""
+}
+
+func endpointOf(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "https":
+			port = "443"
+		case "socks5", "socks5h":
+			port = "1080"
+		default:
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// IsProxyEndpoint reports whether address is the configured proxy's endpoint.
+// It is used by connect-time SSRF guards, which must allow dialing the proxy
+// itself while rejecting other private addresses.
+func IsProxyEndpoint(address string) bool {
+	ep := Endpoint()
+	if ep == "" {
+		return false
+	}
+	proxyHost, proxyPort, err := net.SplitHostPort(ep)
+	if err != nil {
+		return false
+	}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || port != proxyPort {
+		return false
+	}
+	if strings.EqualFold(proxyHost, host) {
+		return true
+	}
+	// The proxy may be configured by name (e.g. localhost) but dialed by IP.
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if strings.EqualFold(proxyHost, "localhost") {
+		return ip.IsLoopback()
+	}
+	addrs, err := net.LookupIP(proxyHost)
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		if a.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 func isLoopback(host string) bool {
 	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
 		return true

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"image"
 	_ "image/gif"
 	"image/jpeg"
@@ -173,7 +174,14 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 		return data, contentType, nil
 	}
 
-	request := req.C().SetProxy(netproxy.Func).DisableAutoReadResponse().NewRequest()
+	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContext).DisableAutoReadResponse()
+	client.SetRedirectPolicy(func(redirectReq *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return security.ValidateOutboundUrlAlways(redirectReq.URL.String())
+	})
+	request := client.NewRequest()
 
 	for key, value := range headers {
 		request.SetHeader(key, value)
@@ -192,6 +200,13 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 
 	contentType := resp.Header.Get(echo.HeaderContentType)
 	if resp.StatusCode == http.StatusOK {
+		// The proxy has no request Accept here, so convert JXL for clients that cannot decode it.
+		if _, format, cfgErr := image.DecodeConfig(bytes.NewReader(body)); cfgErr == nil && format == "jxl" {
+			if converted, convertedType, convErr := util.TranscodeJXL(bytes.NewReader(body)); convErr == nil {
+				body = converted
+				contentType = convertedType
+			}
+		}
 		if opts.Width > 0 || opts.Height > 0 {
 			if resized, resizedType, resizeErr := resizeImage(body, opts); resizeErr == nil && resized != nil {
 				body = resized

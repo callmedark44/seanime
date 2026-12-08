@@ -42,3 +42,33 @@ func TestValidateOutboundURL(t *testing.T) {
 		}
 	})
 }
+
+func TestSafeDialControl(t *testing.T) {
+	t.Run("blocks loopback at connect time in strict mode", func(t *testing.T) {
+		SetSecureMode(SecureModeStrict)
+		if err := SafeDialControl("tcp", "127.0.0.1:1", nil); err == nil {
+			t.Fatal("expected loopback address to be rejected")
+		}
+	})
+
+	t.Run("blocks private address at connect time in strict mode", func(t *testing.T) {
+		SetSecureMode(SecureModeStrict)
+		if err := SafeDialControl("tcp", "10.0.0.5:80", nil); err == nil {
+			t.Fatal("expected private address to be rejected")
+		}
+	})
+
+	t.Run("allows private address outside strict mode", func(t *testing.T) {
+		SetSecureMode(SecureModeDefault)
+		if err := SafeDialControl("tcp", "10.0.0.5:80", nil); err != nil {
+			t.Fatalf("expected private address to be allowed outside strict mode: %v", err)
+		}
+	})
+
+	t.Run("allows public address", func(t *testing.T) {
+		SetSecureMode(SecureModeStrict)
+		if err := SafeDialControl("tcp", "1.1.1.1:443", nil); err != nil {
+			t.Fatalf("expected public address to be allowed: %v", err)
+		}
+	})
+}

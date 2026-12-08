@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"seanime/internal/util/netproxy"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -53,7 +54,8 @@ func ValidateOutboundUrlAlways(rawURL string) error {
 
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
-		return nil
+		// Fail closed: a host we cannot resolve must not be treated as safe.
+		return fmt.Errorf("private network access denied: could not resolve host '%s': %w", host, err)
 	}
 
 	for _, addr := range addrs {
@@ -63,6 +65,47 @@ func ValidateOutboundUrlAlways(rawURL string) error {
 	}
 
 	return nil
+}
+
+// SafeDialControl rejects connections to private addresses at connect time.
+// ValidateOutboundUrl resolves the host before the HTTP client connects, which
+// leaves a DNS-rebinding window; this Control hook sees the address that is
+// actually dialed, closing it. The configured proxy endpoint is always allowed.
+func SafeDialControl(network, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	if !isPrivateNetworkAddr(addr) {
+		return nil
+	}
+	// Private addresses are only forbidden in strict mode (same policy as ValidateOutboundUrl),
+	// so LAN media sources keep working by default.
+	if !IsStrict() {
+		return nil
+	}
+	if netproxy.IsProxyEndpoint(address) {
+		return nil
+	}
+	return fmt.Errorf("private network access denied: %s", address)
+}
+
+// SafeDialer returns a dialer that refuses private addresses at connect time.
+func SafeDialer() *net.Dialer {
+	return &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   SafeDialControl,
+	}
+}
+
+// SafeDialContext can be passed to req's SetDial.
+func SafeDialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	return SafeDialer().DialContext(ctx, network, address)
 }
 
 func isPrivateNetworkAddr(addr netip.Addr) bool {

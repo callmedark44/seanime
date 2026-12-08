@@ -15,7 +15,7 @@ import (
 )
 
 func (vc *VideoCore) FetchAndConvertSubsTo(url string, to int) (string, error) {
-	client := req.C().SetProxy(netproxy.Func)
+	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContext)
 	client.SetTimeout(30 * time.Second)
 	client.SetRedirectPolicy(func(redirectReq *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
