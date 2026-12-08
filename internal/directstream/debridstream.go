@@ -79,7 +79,7 @@ func (m *Manager) newDebridStream(filepath string, opts PlayDebridStreamOptions)
 			streamUrl:        opts.StreamUrl,
 			refreshStreamUrl: opts.RefreshStreamUrl,
 			filepath:         filepath,
-			BaseStream: BaseStream{
+			BaseStream: &BaseStream{
 				manager:               m,
 				logger:                m.Logger,
 				clientId:              opts.ClientId,

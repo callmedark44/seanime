@@ -75,7 +75,7 @@ func (m *Manager) PlayUrlStream(ctx context.Context, opts PlayUrlStreamOptions) 
 		httpBaseStream: httpBaseStream{
 			streamUrl: opts.StreamUrl,
 			filepath:  "",
-			BaseStream: BaseStream{
+			BaseStream: &BaseStream{
 				manager:               m,
 				logger:                m.Logger,
 				clientId:              opts.ClientId,

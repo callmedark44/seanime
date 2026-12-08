@@ -38,7 +38,7 @@ func newTestNakamaStream(manager *Manager, streamURL string, token string) *Naka
 			headResponseHeaders: http.Header{
 				"X-Seanime-Nakama-Token": []string{token},
 			},
-			BaseStream: BaseStream{
+			BaseStream: &BaseStream{
 				manager:               manager,
 				logger:                manager.Logger,
 				subtitleEventCache:    result.NewMap[string, *mkvparser.SubtitleEvent](),
@@ -244,7 +244,7 @@ func TestCDNRequestRetries429WithFreshUrl(t *testing.T) {
 			refreshCount.Add(1)
 			return newServer.URL, nil
 		},
-		BaseStream: BaseStream{
+		BaseStream: &BaseStream{
 			manager: manager,
 			logger:  manager.Logger,
 		},
@@ -281,7 +281,7 @@ func TestCDNRequestStopsAfterMaxRetries(t *testing.T) {
 			refreshCount.Add(1)
 			return server.URL, nil
 		},
-		BaseStream: BaseStream{
+		BaseStream: &BaseStream{
 			manager: manager,
 			logger:  manager.Logger,
 		},

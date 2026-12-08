@@ -28,13 +28,14 @@ const (
 
 // httpBaseStream holds shared state and logic for HTTP URL-based streams (debrid, URL, nakama).
 type httpBaseStream struct {
-	BaseStream
+	*BaseStream
 	streamUrl           string
 	streamUrlMu         sync.RWMutex
 	refreshStreamUrl    func() (string, error)
 	refreshMu           sync.Mutex
 	contentLength       int64
 	filepath            string
+	localFile           *anime.LocalFile
 	requestHeaders      http.Header
 	headResponseHeaders http.Header
 	httpStream          *httputil.FileStream // Shared file-backed cache for multiple readers

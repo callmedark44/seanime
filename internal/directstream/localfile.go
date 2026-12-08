@@ -29,7 +29,7 @@ const maxLocalSubtitleFileSize int64 = 20 * 1024 * 1024
 
 // LocalFileStream is a stream that is a local file.
 type LocalFileStream struct {
-	BaseStream
+	*BaseStream
 	localFile *anime.LocalFile
 }
 
@@ -361,7 +361,7 @@ func (m *Manager) PlayLocalFile(ctx context.Context, opts PlayLocalFileOptions) 
 
 	stream := &LocalFileStream{
 		localFile: lf,
-		BaseStream: BaseStream{
+		BaseStream: &BaseStream{
 			manager:               m,
 			logger:                m.Logger,
 			clientId:              opts.ClientId,

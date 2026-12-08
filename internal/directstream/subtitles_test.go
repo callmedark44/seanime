@@ -147,7 +147,7 @@ func TestSendSubtitleEventsIncludesPlaybackGeneration(t *testing.T) {
 		nativePlayer:          nativePlayer,
 		currentPlaybackTarget: PlaybackTargetVideoCore,
 	}
-	stream := &LocalFileStream{BaseStream: BaseStream{
+	stream := &LocalFileStream{BaseStream: &BaseStream{
 		manager:  manager,
 		clientId: "client",
 	}}
@@ -184,7 +184,7 @@ func newSubtitleTestStream() (*LocalFileStream, *events.MockWSEventManager) {
 		Logger:         logger,
 		VideoCore:      subtitleTestVideoCore{},
 	})
-	stream := &LocalFileStream{BaseStream: BaseStream{
+	stream := &LocalFileStream{BaseStream: &BaseStream{
 		manager:            &Manager{nativePlayer: np, currentPlaybackTarget: PlaybackTargetVideoCore},
 		clientId:           "client",
 		subtitleEventCache: result.NewMap[string, *mkvparser.SubtitleEvent](),
