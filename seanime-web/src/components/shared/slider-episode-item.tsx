@@ -65,7 +65,7 @@ export const SliderEpisodeItem = React.forwardRef<HTMLDivElement, SliderEpisodeI
                     </p>
                     <div className="flex flex-1"></div>
                     {!!episode.episodeMetadata?.length &&
-                        <p className="text-[--muted] text-sm md:text-base">{episode.episodeMetadata?.length + "m" || ""}</p>}
+                        <p className="text-[--muted] text-sm md:text-base transition-opacity lg:opacity-0 lg:group-hover/missed-episode-item:opacity-100">{episode.episodeMetadata?.length + "m" || ""}</p>}
                 </div>
                 {episode.isInvalid && <p className="text-red-300">No metadata found</p>}
             </div>

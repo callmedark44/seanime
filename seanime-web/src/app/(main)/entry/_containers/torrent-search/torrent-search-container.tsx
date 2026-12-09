@@ -3,6 +3,7 @@ import { useGetTorrentstreamBatchHistory } from "@/api/hooks/torrentstream.hooks
 import { EpisodeCard } from "@/app/(main)/_features/anime/_components/episode-card"
 import { useAutoPlaySelectedTorrent } from "@/app/(main)/_features/autoplay/autoplay"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
+import { AutoSelectProfileButton } from "@/app/(main)/settings/_components/autoselect-profile-form"
 import { useHandleStartDebridStream } from "@/app/(main)/entry/_containers/debrid-stream/_lib/handle-debrid-stream"
 import { DebridStreamFileSelectionModal } from "@/app/(main)/entry/_containers/debrid-stream/debrid-stream-file-selection-modal"
 import { TorrentListItem } from "@/app/(main)/entry/_containers/torrent-search/_components/torrent-preview-item"
@@ -281,6 +282,10 @@ export function TorrentSearchContainer({ type, entry }: { type: TorrentSelection
                                 leftIcon={<LuFileSearch />}
                                 options={providerOptions}
                             />
+                        </div>
+
+                        <div data-torrent-search-container-autoselect-profile>
+                            <AutoSelectProfileButton mediaId={entry.mediaId} />
                         </div>
 
                         <div

@@ -17,6 +17,7 @@ import { PlaybackSettings } from "@/app/(main)/settings/_components/playback-set
 import { __settings_tabAtom } from "@/app/(main)/settings/_components/settings-page.atoms"
 import { SettingsIsDirty, SettingsSubmitButton } from "@/app/(main)/settings/_components/settings-submit-button"
 import { AnimeLibrarySettings } from "@/app/(main)/settings/_containers/anime-library-settings"
+import { DatabaseMaintenanceSettings } from "@/app/(main)/settings/_containers/database-maintenance-settings"
 import { DebridSettings } from "@/app/(main)/settings/_containers/debrid-settings"
 import { FilecacheSettings } from "@/app/(main)/settings/_containers/filecache-settings"
 import { LogsSettings } from "@/app/(main)/settings/_containers/logs-settings"
@@ -164,7 +165,10 @@ export default function Page() {
                 {/*<Card className="p-0 overflow-hidden">*/}
                 <Tabs
                     value={tab}
-                    onValueChange={setTab}
+                    onValueChange={(value) => {
+                        // Render the next tab as a low-priority transition so a heavy tab cannot freeze the UI.
+                        React.startTransition(() => setTab(value))
+                    }}
                     variant="pill"
                     className={cn("w-full grid grid-cols-1 lg:grid lg:grid-cols-[300px,1fr] gap-4")}
                     triggerClass={cn(
@@ -360,6 +364,7 @@ export default function Page() {
                                         openWebURLOnStart: data.openWebURLOnStart,
                                         refreshLibraryOnStart: data.refreshLibraryOnStart,
                                         autoPlayNextEpisode: data.autoPlayNextEpisode ?? false,
+                                        autoPlayNextEpisodeSkipCountdown: data.autoPlayNextEpisodeSkipCountdown ?? false,
                                         enableWatchContinuity: data.enableWatchContinuity ?? false,
                                         libraryPaths: data.libraryPaths ?? [],
                                         autoSyncOfflineLocalData: data.autoSyncOfflineLocalData ?? false,
@@ -390,6 +395,10 @@ export default function Page() {
                                     manga: {
                                         defaultMangaProvider: data.defaultMangaProvider === "-" ? "" : data.defaultMangaProvider,
                                         mangaAutoUpdateProgress: data.mangaAutoUpdateProgress ?? false,
+                                        mangaAutoDownloadEnabled: data.mangaAutoDownloadEnabled ?? false,
+                                        mangaAutoDownloadInterval: data.mangaAutoDownloadInterval ?? 30,
+                                        mangaDownloadAsJXL: data.mangaDownloadAsJXL ?? false,
+                                        mangaDownloadAsCBZ: data.mangaDownloadAsCBZ ?? false,
                                         mangaLocalSourceDirectory: data.mangaLocalSourceDirectory || "",
                                         mangaLocalSourceDirectories: data.mangaLocalSourceDirectories ?? [],
                                     },
@@ -560,8 +569,13 @@ export default function Page() {
                                 disableAutoScannerNotifications: status?.settings?.notifications?.disableAutoScannerNotifications ?? false,
                                 defaultMangaProvider: status?.settings?.manga?.defaultMangaProvider || "-",
                                 mangaAutoUpdateProgress: status?.settings?.manga?.mangaAutoUpdateProgress ?? false,
+                                mangaAutoDownloadEnabled: status?.settings?.manga?.mangaAutoDownloadEnabled ?? false,
+                                mangaAutoDownloadInterval: status?.settings?.manga?.mangaAutoDownloadInterval || 30,
+                                mangaDownloadAsJXL: status?.settings?.manga?.mangaDownloadAsJXL ?? false,
+                                mangaDownloadAsCBZ: status?.settings?.manga?.mangaDownloadAsCBZ ?? false,
                                 showActiveTorrentCount: status?.settings?.torrent?.showActiveTorrentCount ?? false,
                                 autoPlayNextEpisode: status?.settings?.library?.autoPlayNextEpisode ?? false,
+                                autoPlayNextEpisodeSkipCountdown: status?.settings?.library?.autoPlayNextEpisodeSkipCountdown ?? false,
                                 enableWatchContinuity: status?.settings?.library?.enableWatchContinuity ?? false,
                                 libraryPaths: status?.settings?.library?.libraryPaths ?? [],
                                 autoSyncOfflineLocalData: status?.settings?.library?.autoSyncOfflineLocalData ?? false,
@@ -680,6 +694,8 @@ export default function Page() {
                                         </div>
 
                                         <ServerSettings isPending={isPending} />
+
+                                        <DatabaseMaintenanceSettings />
 
                                     </TabsContent>
 

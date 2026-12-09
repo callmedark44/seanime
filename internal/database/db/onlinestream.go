@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"seanime/internal/database/models"
 	"seanime/internal/util/result"
+
+	"gorm.io/gorm"
 )
 
 var onlinestreamMappingCache = result.NewMap[string, *models.OnlinestreamMapping]()
@@ -19,7 +21,8 @@ func (db *Database) GetOnlinestreamMapping(provider string, mediaId int) (*model
 	}
 
 	var res models.OnlinestreamMapping
-	err := db.gormdb.Where("provider = ? AND media_id = ?", provider, mediaId).First(&res).Error
+	// Last, not First: if duplicate rows exist from older versions, the newest wins
+	err := db.gormdb.Where("provider = ? AND media_id = ?", provider, mediaId).Last(&res).Error
 	if err != nil {
 		return nil, false
 	}
@@ -36,9 +39,20 @@ func (db *Database) InsertOnlinestreamMapping(provider string, mediaId int, anim
 		AnimeID:  animeId,
 	}
 
+	// Replace any existing mapping instead of appending a duplicate row
+	err := db.gormdb.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("provider = ? AND media_id = ?", provider, mediaId).Delete(&models.OnlinestreamMapping{}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&mapping).Error
+	})
+	if err != nil {
+		return err
+	}
+
 	onlinestreamMappingCache.Set(formatOnlinestreamMappingCacheKey(provider, mediaId), &mapping)
 
-	return db.gormdb.Save(&mapping).Error
+	return nil
 }
 
 func (db *Database) DeleteOnlinestreamMapping(provider string, mediaId int) error {

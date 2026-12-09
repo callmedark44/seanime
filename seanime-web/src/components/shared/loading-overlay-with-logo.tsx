@@ -1,4 +1,5 @@
 import { GradientBackground } from "@/components/shared/gradient-background"
+import { withBasePath } from "@/api/client/server-url"
 import { TextGenerateEffect } from "@/components/shared/text-generate-effect"
 import { Button } from "@/components/ui/button"
 import { LoadingOverlay } from "@/components/ui/loading-spinner"
@@ -9,7 +10,7 @@ import React from "react"
 export function LoadingOverlayWithLogo({ refetch, title }: { refetch?: () => void, title?: string }) {
     return <LoadingOverlay showSpinner={false}>
         <SeaImage
-            src="/seanime-logo.png"
+            src={withBasePath("/seanime-logo.png")}
             alt="Loading..."
             priority
             width={100}

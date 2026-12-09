@@ -54,7 +54,7 @@ func (r *Repository) FetchExternalExtensionData(manifestURI string) (*extension.
 // noPayloadDownload is an optional argument to skip downloading the payload from the payload URI if it exists (e.g when checking for updates)
 func (r *Repository) fetchExternalExtensionData(manifestURI string, noPayloadDownload ...bool) (*extension.Extension, error) {
 
-	if err := security.ValidateOutboundUrl(manifestURI); err != nil {
+	if err := security.ValidateOutboundUrlAlways(manifestURI); err != nil {
 		return nil, fmt.Errorf("manifest URI rejected, %w", err)
 	}
 

@@ -1,5 +1,6 @@
 import { useServerMutation, useServerQuery } from "@/api/client/requests"
 import {
+    AddMangaAutoDownloadEntry_Variables,
     AnilistListManga_Variables,
     EmptyMangaEntryCache_Variables,
     GetAnilistMangaCollection_Variables,
@@ -311,6 +312,41 @@ export function useRefetchMangaChapterContainers() {
             await queryClient.invalidateQueries({ queryKey: [API_ENDPOINTS.MANGA.GetMangaEntryChapters.key] })
             await queryClient.invalidateQueries({ queryKey: [API_ENDPOINTS.MANGA.GetMangaEntryPages.key] })
             toast.success("Sources refreshed")
+        },
+    })
+}
+
+export function useGetMangaAutoDownloadEntries() {
+    return useServerQuery<number[]>({
+        endpoint: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.endpoint,
+        method: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.methods[0],
+        queryKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.key],
+        enabled: true,
+    })
+}
+
+export function useAddMangaAutoDownloadEntry() {
+    const queryClient = useQueryClient()
+
+    return useServerMutation<boolean, AddMangaAutoDownloadEntry_Variables>({
+        endpoint: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.AddMangaAutoDownloadEntry.endpoint,
+        method: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.AddMangaAutoDownloadEntry.methods[0],
+        mutationKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.AddMangaAutoDownloadEntry.key],
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.key] })
+        },
+    })
+}
+
+export function useDeleteMangaAutoDownloadEntry(mediaId: number) {
+    const queryClient = useQueryClient()
+
+    return useServerMutation<boolean>({
+        endpoint: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.DeleteMangaAutoDownloadEntry.endpoint.replace(":mediaId", String(mediaId)),
+        method: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.DeleteMangaAutoDownloadEntry.methods[0],
+        mutationKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.DeleteMangaAutoDownloadEntry.key, mediaId],
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.key] })
         },
     })
 }

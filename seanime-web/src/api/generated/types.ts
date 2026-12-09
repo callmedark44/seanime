@@ -1429,6 +1429,7 @@ export type Anime_AutoSelectPreference = "neutral" | "prefer" | "avoid" | "only"
  */
 export type Anime_AutoSelectProfile = {
     dbId: number
+    mediaId: number
     /**
      * Ordered list of preferred providers (max 3)
      */
@@ -1982,6 +1983,46 @@ export type ChapterDownloader_DownloadID = {
 export type Continuity_Kind = "onlinestream" | "mediastream" | "external_player"
 
 /**
+ * - Filepath: internal/continuity/manga_history.go
+ * - Filename: manga_history.go
+ * - Package: continuity
+ */
+export type Continuity_MangaHistoryItem = {
+    mediaId: number
+    provider: string
+    chapterId: string
+    chapterNumber?: string
+    pageIndex: number
+    totalPages: number
+    timeAdded?: string
+    timeUpdated?: string
+}
+
+/**
+ * - Filepath: internal/continuity/manga_history.go
+ * - Filename: manga_history.go
+ * - Package: continuity
+ */
+export type Continuity_MangaHistoryItemResponse = {
+    item?: Continuity_MangaHistoryItem
+    found: boolean
+}
+
+/**
+ * - Filepath: internal/continuity/manga_history.go
+ * - Filename: manga_history.go
+ * - Package: continuity
+ */
+export type Continuity_UpdateMangaHistoryItemOptions = {
+    mediaId: number
+    provider: string
+    chapterId: string
+    chapterNumber: string
+    pageIndex: number
+    totalPages: number
+}
+
+/**
  * - Filepath: internal/continuity/history.go
  * - Filename: history.go
  * - Package: continuity
@@ -2267,6 +2308,35 @@ export type DebridClient_StreamState = {
  * - Package: debrid_client
  */
 export type DebridClient_StreamStatus = "downloading" | "ready" | "failed" | "started"
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Dlna
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * - Filepath: internal/dlna/dlna.go
+ * - Filename: dlna.go
+ * - Package: dlna
+ */
+export type DLNADevice = {
+    id: string
+    name: string
+    location: string
+}
+
+/**
+ * - Filepath: internal/dlna/dlna.go
+ * - Filename: dlna.go
+ * - Package: dlna
+ */
+export type DLNAStatus = {
+    connected: boolean
+    device?: DLNADevice
+    state: string
+    position: string
+    volume: number
+    muted: boolean
+}
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Extension
@@ -2973,6 +3043,22 @@ export type Status = {
     serverReady: boolean
     serverHasPassword: boolean
     showChangelogTour: string
+}
+
+/**
+ * - Filepath: internal/handlers/migrations.go
+ * - Filename: migrations.go
+ * - Package: handlers
+ */
+export type UniqueIndexMigrationInfo = {
+    /**
+     * pending, declined, completed
+     */
+    status: string
+    /**
+     * whether rows would be removed
+     */
+    hasDuplicates: boolean
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3962,6 +4048,7 @@ export type Models_ChapterDownloadQueueItem = {
     mediaId: number
     chapterId: string
     chapterNumber: string
+    mangaTitle: string
     /**
      * Contains map of page index to page details
      */
@@ -3981,6 +4068,7 @@ export type Models_DebridSettings = {
     enabled: boolean
     provider: string
     apiKey: string
+    baseUrl: string
     includeDebridStreamInLibrary: boolean
     streamAutoSelect: boolean
     streamPreferredResolution: string
@@ -4100,6 +4188,7 @@ export type Models_LibrarySettings = {
     openWebURLOnStart: boolean
     refreshLibraryOnStart: boolean
     autoPlayNextEpisode: boolean
+    autoPlayNextEpisodeSkipCountdown: boolean
     enableWatchContinuity: boolean
     libraryPaths: Models_LibraryPaths
     autoSyncOfflineLocalData: boolean
@@ -4142,6 +4231,10 @@ export type Models_MangaSettings = {
     mangaAutoUpdateProgress: boolean
     mangaLocalSourceDirectory: string
     mangaLocalSourceDirectories: Models_LibraryPaths
+    mangaAutoDownloadEnabled: boolean
+    mangaAutoDownloadInterval: number
+    mangaDownloadAsJXL: boolean
+    mangaDownloadAsCBZ: boolean
 }
 
 /**
@@ -5703,6 +5796,7 @@ export type Updater_ReleaseAsset = {
     uploaded: boolean
     size: number
     browser_download_url: string
+    digest?: string
 }
 
 /**

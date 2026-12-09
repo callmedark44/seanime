@@ -14,6 +14,7 @@ import (
 	"seanime/internal/debrid/premiumize"
 	"seanime/internal/debrid/realdebrid"
 	"seanime/internal/debrid/torbox"
+	"seanime/internal/debrid/torrin"
 	"seanime/internal/directstream"
 	"seanime/internal/events"
 	"seanime/internal/hook"
@@ -157,6 +158,8 @@ func (r *Repository) InitializeProvider(settings *models.DebridSettings) error {
 		r.provider = mo.Some(alldebrid.NewAllDebrid(r.logger))
 	case "premiumize":
 		r.provider = mo.Some(premiumize.NewPremiumize(r.logger, &premiumizeHashStore{db: r.db}))
+	case "torrin":
+		r.provider = mo.Some(torrin.NewTorrin(r.logger, settings.BaseUrl))
 	case "dummy":
 		if r.dummyDebridEnabled {
 			r.provider = mo.Some(dummy.New(r.logger, r.db))

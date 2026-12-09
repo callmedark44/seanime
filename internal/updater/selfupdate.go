@@ -79,7 +79,7 @@ func (su *SelfUpdater) Started() <-chan struct{} {
 func (su *SelfUpdater) StartSelfUpdate(fallbackDestination string, releaseChannel string) {
 	su.fallbackDest = fallbackDestination
 	if releaseChannel != "" {
-		su.updater.UpdateChannel = releaseChannel
+		su.updater.SetUpdateChannel(releaseChannel)
 	}
 	close(su.breakLoopCh)
 }
@@ -134,7 +134,7 @@ func (su *SelfUpdater) Run() error {
 	su.logger.Info().Msg("selfupdate: Fetching latest release info")
 
 	// Get the latest release
-	release, err := su.updater.GetLatestRelease(su.updater.UpdateChannel)
+	release, err := su.updater.GetLatestRelease(su.updater.GetUpdateChannel())
 	if err != nil {
 		su.logger.Error().Err(err).Msg("selfupdate: Failed to get latest release")
 		return err

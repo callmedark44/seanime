@@ -66,6 +66,12 @@ export function MediaplayerSettings(props: MediaplayerSettingsProps) {
                     label="Automatically play next episode"
                     help="If enabled, Seanime will play the next episode after a delay when the current episode is completed."
                 />
+                <Field.Switch
+                    side="right"
+                    name="autoPlayNextEpisodeSkipCountdown"
+                    label="Skip the next-episode countdown"
+                    help="Play the next episode immediately instead of showing the five-second countdown. Only applies when automatic next-episode playback is enabled."
+                />
             </SettingsCard>
 
             <SettingsCard title="Configuration">

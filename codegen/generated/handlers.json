@@ -2099,6 +2099,89 @@
     }
   },
   {
+    "name": "HandleUpdateContinuityMangaHistoryItem",
+    "trimmedName": "UpdateContinuityMangaHistoryItem",
+    "comments": [
+      "HandleUpdateContinuityMangaHistoryItem",
+      "",
+      "\t@summary Updates a manga resume position.",
+      "\t@desc This endpoint is used to update the manga resume position.",
+      "\t@route /api/v1/continuity/manga [PATCH]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/continuity.go",
+    "filename": "continuity.go",
+    "api": {
+      "summary": "Updates a manga resume position.",
+      "descriptions": [
+        "This endpoint is used to update the manga resume position."
+      ],
+      "endpoint": "/api/v1/continuity/manga",
+      "methods": [
+        "PATCH"
+      ],
+      "params": [],
+      "bodyFields": [
+        {
+          "name": "Options",
+          "jsonName": "options",
+          "goType": "continuity.UpdateMangaHistoryItemOptions",
+          "usedStructType": "continuity.UpdateMangaHistoryItemOptions",
+          "typescriptType": "Continuity_UpdateMangaHistoryItemOptions",
+          "required": true,
+          "descriptions": []
+        }
+      ],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleGetContinuityMangaHistoryItem",
+    "trimmedName": "GetContinuityMangaHistoryItem",
+    "comments": [
+      "HandleGetContinuityMangaHistoryItem",
+      "",
+      "\t@summary Returns a manga resume position.",
+      "\t@desc This endpoint is used to retrieve a manga resume position.",
+      "\t@route /api/v1/continuity/manga/{id} [GET]",
+      "\t@param id - int - true - \"AniList manga media ID\"",
+      "\t@returns continuity.MangaHistoryItemResponse",
+      ""
+    ],
+    "filepath": "internal/handlers/continuity.go",
+    "filename": "continuity.go",
+    "api": {
+      "summary": "Returns a manga resume position.",
+      "descriptions": [
+        "This endpoint is used to retrieve a manga resume position."
+      ],
+      "endpoint": "/api/v1/continuity/manga/{id}",
+      "methods": [
+        "GET"
+      ],
+      "params": [
+        {
+          "name": "id",
+          "jsonName": "id",
+          "goType": "int",
+          "usedStructType": "",
+          "typescriptType": "number",
+          "required": true,
+          "descriptions": [
+            "AniList manga media ID"
+          ]
+        }
+      ],
+      "bodyFields": [],
+      "returns": "continuity.MangaHistoryItemResponse",
+      "returnGoType": "continuity.MangaHistoryItemResponse",
+      "returnTypescriptType": "Continuity_MangaHistoryItemResponse"
+    }
+  },
+  {
     "name": "HandleCustomSourceListAnime",
     "trimmedName": "CustomSourceListAnime",
     "comments": [
@@ -3355,6 +3438,225 @@
     }
   },
   {
+    "name": "HandleGetDLNADevices",
+    "trimmedName": "GetDLNADevices",
+    "comments": [
+      "HandleGetDLNADevices",
+      "",
+      "\t@summary discovers DLNA media renderers on the local network.",
+      "\t@route /api/v1/cast/dlna/devices [GET]",
+      "\t@returns []dlna.DLNADevice",
+      ""
+    ],
+    "filepath": "internal/handlers/dlna.go",
+    "filename": "dlna.go",
+    "api": {
+      "summary": "discovers DLNA media renderers on the local network.",
+      "descriptions": [],
+      "endpoint": "/api/v1/cast/dlna/devices",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "[]dlna.DLNADevice",
+      "returnGoType": "dlna.DLNADevice",
+      "returnTypescriptType": "Array\u003cDLNADevice\u003e"
+    }
+  },
+  {
+    "name": "HandleConnectDLNADevice",
+    "trimmedName": "ConnectDLNADevice",
+    "comments": [
+      "HandleConnectDLNADevice",
+      "",
+      "\t@summary connects to a discovered DLNA media renderer.",
+      "\t@route /api/v1/cast/dlna/connect [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/dlna.go",
+    "filename": "dlna.go",
+    "api": {
+      "summary": "connects to a discovered DLNA media renderer.",
+      "descriptions": [],
+      "endpoint": "/api/v1/cast/dlna/connect",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [
+        {
+          "name": "DeviceId",
+          "jsonName": "deviceId",
+          "goType": "string",
+          "usedStructType": "",
+          "typescriptType": "string",
+          "required": true,
+          "descriptions": []
+        }
+      ],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleDisconnectDLNADevice",
+    "trimmedName": "DisconnectDLNADevice",
+    "comments": [
+      "HandleDisconnectDLNADevice",
+      "",
+      "\t@summary disconnects from the current DLNA media renderer.",
+      "\t@route /api/v1/cast/dlna/disconnect [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/dlna.go",
+    "filename": "dlna.go",
+    "api": {
+      "summary": "disconnects from the current DLNA media renderer.",
+      "descriptions": [],
+      "endpoint": "/api/v1/cast/dlna/disconnect",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleLoadMediaOnDLNADevice",
+    "trimmedName": "LoadMediaOnDLNADevice",
+    "comments": [
+      "HandleLoadMediaOnDLNADevice",
+      "",
+      "\t@summary sends a media URL to the connected DLNA media renderer.",
+      "\t@route /api/v1/cast/dlna/load [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/dlna.go",
+    "filename": "dlna.go",
+    "api": {
+      "summary": "sends a media URL to the connected DLNA media renderer.",
+      "descriptions": [],
+      "endpoint": "/api/v1/cast/dlna/load",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [
+        {
+          "name": "MediaUrl",
+          "jsonName": "mediaUrl",
+          "goType": "string",
+          "usedStructType": "",
+          "typescriptType": "string",
+          "required": true,
+          "descriptions": []
+        },
+        {
+          "name": "Title",
+          "jsonName": "title",
+          "goType": "string",
+          "usedStructType": "",
+          "typescriptType": "string",
+          "required": true,
+          "descriptions": []
+        },
+        {
+          "name": "MimeType",
+          "jsonName": "mimeType",
+          "goType": "string",
+          "usedStructType": "",
+          "typescriptType": "string",
+          "required": true,
+          "descriptions": []
+        }
+      ],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleControlDLNADevice",
+    "trimmedName": "ControlDLNADevice",
+    "comments": [
+      "HandleControlDLNADevice",
+      "",
+      "\t@summary controls playback on the connected DLNA media renderer.",
+      "\t@route /api/v1/cast/dlna/control [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/dlna.go",
+    "filename": "dlna.go",
+    "api": {
+      "summary": "controls playback on the connected DLNA media renderer.",
+      "descriptions": [],
+      "endpoint": "/api/v1/cast/dlna/control",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [
+        {
+          "name": "Action",
+          "jsonName": "action",
+          "goType": "string",
+          "usedStructType": "",
+          "typescriptType": "string",
+          "required": true,
+          "descriptions": []
+        },
+        {
+          "name": "Value",
+          "jsonName": "value",
+          "goType": "int",
+          "usedStructType": "",
+          "typescriptType": "number",
+          "required": true,
+          "descriptions": []
+        }
+      ],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleGetDLNAStatus",
+    "trimmedName": "GetDLNAStatus",
+    "comments": [
+      "HandleGetDLNAStatus",
+      "",
+      "\t@summary returns the status of the connected DLNA media renderer.",
+      "\t@route /api/v1/cast/dlna/status [GET]",
+      "\t@returns dlna.DLNAStatus",
+      ""
+    ],
+    "filepath": "internal/handlers/dlna.go",
+    "filename": "dlna.go",
+    "api": {
+      "summary": "returns the status of the connected DLNA media renderer.",
+      "descriptions": [],
+      "endpoint": "/api/v1/cast/dlna/status",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "dlna.DLNAStatus",
+      "returnGoType": "dlna.DLNAStatus",
+      "returnTypescriptType": "DLNAStatus"
+    }
+  },
+  {
     "name": "HandleGetDocs",
     "trimmedName": "GetDocs",
     "comments": [
@@ -4593,6 +4895,27 @@
       "methods": [
         "DELETE"
       ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "rewriteSelfRequestURL",
+    "trimmedName": "rewriteSelfRequestURL",
+    "comments": [
+      "rewriteSelfRequestURL replaces the origin of raw with internalURL only when raw belongs to the configured external origin.",
+      ""
+    ],
+    "filepath": "internal/handlers/internal_url.go",
+    "filename": "internal_url.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
       "params": [],
       "bodyFields": [],
       "returns": "bool",
@@ -7187,6 +7510,139 @@
     }
   },
   {
+    "name": "HandleGetMangaAutoDownloadEntries",
+    "trimmedName": "GetMangaAutoDownloadEntries",
+    "comments": [
+      "HandleGetMangaAutoDownloadEntries",
+      "",
+      "\t@summary returns the manga monitored for automatic chapter downloads.",
+      "\t@route /api/v1/manga/auto-download [GET]",
+      "\t@returns []int",
+      ""
+    ],
+    "filepath": "internal/handlers/manga_auto_download.go",
+    "filename": "manga_auto_download.go",
+    "api": {
+      "summary": "returns the manga monitored for automatic chapter downloads.",
+      "descriptions": [],
+      "endpoint": "/api/v1/manga/auto-download",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "[]int",
+      "returnGoType": "int",
+      "returnTypescriptType": "Array\u003cnumber\u003e"
+    }
+  },
+  {
+    "name": "HandleAddMangaAutoDownloadEntry",
+    "trimmedName": "AddMangaAutoDownloadEntry",
+    "comments": [
+      "HandleAddMangaAutoDownloadEntry",
+      "",
+      "\t@summary monitors a manga for automatic chapter downloads.",
+      "\t@route /api/v1/manga/auto-download [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/manga_auto_download.go",
+    "filename": "manga_auto_download.go",
+    "api": {
+      "summary": "monitors a manga for automatic chapter downloads.",
+      "descriptions": [],
+      "endpoint": "/api/v1/manga/auto-download",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [
+        {
+          "name": "MediaId",
+          "jsonName": "mediaId",
+          "goType": "int",
+          "usedStructType": "",
+          "typescriptType": "number",
+          "required": true,
+          "descriptions": []
+        }
+      ],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleDeleteMangaAutoDownloadEntry",
+    "trimmedName": "DeleteMangaAutoDownloadEntry",
+    "comments": [
+      "HandleDeleteMangaAutoDownloadEntry",
+      "",
+      "\t@summary stops monitoring a manga for automatic chapter downloads.",
+      "\t@route /api/v1/manga/auto-download/:mediaId [DELETE]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/manga_auto_download.go",
+    "filename": "manga_auto_download.go",
+    "api": {
+      "summary": "stops monitoring a manga for automatic chapter downloads.",
+      "descriptions": [],
+      "endpoint": "/api/v1/manga/auto-download/:mediaId",
+      "methods": [
+        "DELETE"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "splitChapterArchivePath",
+    "trimmedName": "splitChapterArchivePath",
+    "comments": [
+      "splitChapterArchivePath splits \"Title/1.cbz/01.jxl\" into \"Title/1.cbz\" and \"01.jxl\".",
+      ""
+    ],
+    "filepath": "internal/handlers/manga_download.go",
+    "filename": "manga_download.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "serveChapterArchiveEntry",
+    "trimmedName": "serveChapterArchiveEntry",
+    "comments": [
+      "serveChapterArchiveEntry serves a single entry from a packed chapter archive.",
+      ""
+    ],
+    "filepath": "internal/handlers/manga_download.go",
+    "filename": "manga_download.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
     "name": "HandleDownloadMangaChapters",
     "trimmedName": "DownloadMangaChapters",
     "comments": [
@@ -7660,6 +8116,27 @@
     }
   },
   {
+    "name": "isPathInLibrary",
+    "trimmedName": "isPathInLibrary",
+    "comments": [
+      "isPathInLibrary reports whether the path resolves inside one of the configured library directories.",
+      ""
+    ],
+    "filepath": "internal/handlers/mediastream.go",
+    "filename": "mediastream.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
     "name": "HandleRequestMediastreamMediaContainer",
     "trimmedName": "RequestMediastreamMediaContainer",
     "comments": [
@@ -8086,6 +8563,100 @@
           "descriptions": []
         }
       ],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleGetUniqueIndexMigration",
+    "trimmedName": "GetUniqueIndexMigration",
+    "comments": [
+      "HandleGetUniqueIndexMigration",
+      "",
+      "\t@summary returns the state of the optional unique-index migration.",
+      "\t@desc The client shows a one-time prompt when the status is pending and duplicates exist.",
+      "\t@desc Once declined, the option remains available in the settings until the migration runs.",
+      "\t@route /api/v1/migrations/unique-indexes [GET]",
+      "\t@returns handlers.UniqueIndexMigrationInfo",
+      ""
+    ],
+    "filepath": "internal/handlers/migrations.go",
+    "filename": "migrations.go",
+    "api": {
+      "summary": "returns the state of the optional unique-index migration.",
+      "descriptions": [
+        "The client shows a one-time prompt when the status is pending and duplicates exist.",
+        "Once declined, the option remains available in the settings until the migration runs."
+      ],
+      "endpoint": "/api/v1/migrations/unique-indexes",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "handlers.UniqueIndexMigrationInfo",
+      "returnGoType": "handlers.UniqueIndexMigrationInfo",
+      "returnTypescriptType": "UniqueIndexMigrationInfo"
+    }
+  },
+  {
+    "name": "HandleRunUniqueIndexMigration",
+    "trimmedName": "RunUniqueIndexMigration",
+    "comments": [
+      "HandleRunUniqueIndexMigration",
+      "",
+      "\t@summary runs the optional unique-index migration.",
+      "\t@desc Backs up the database, removes duplicate rows (keeping the row in use) and adds unique indexes.",
+      "\t@desc The migration option disappears from the settings once it completes.",
+      "\t@route /api/v1/migrations/unique-indexes [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/migrations.go",
+    "filename": "migrations.go",
+    "api": {
+      "summary": "runs the optional unique-index migration.",
+      "descriptions": [
+        "Backs up the database, removes duplicate rows (keeping the row in use) and adds unique indexes.",
+        "The migration option disappears from the settings once it completes."
+      ],
+      "endpoint": "/api/v1/migrations/unique-indexes",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleDeclineUniqueIndexMigration",
+    "trimmedName": "DeclineUniqueIndexMigration",
+    "comments": [
+      "HandleDeclineUniqueIndexMigration",
+      "",
+      "\t@summary declines the optional unique-index migration.",
+      "\t@desc The prompt will not be shown again; the migration stays available in the settings.",
+      "\t@route /api/v1/migrations/unique-indexes/decline [POST]",
+      "\t@returns bool",
+      ""
+    ],
+    "filepath": "internal/handlers/migrations.go",
+    "filename": "migrations.go",
+    "api": {
+      "summary": "declines the optional unique-index migration.",
+      "descriptions": [
+        "The prompt will not be shown again; the migration stays available in the settings."
+      ],
+      "endpoint": "/api/v1/migrations/unique-indexes/decline",
+      "methods": [
+        "POST"
+      ],
+      "params": [],
+      "bodyFields": [],
       "returns": "bool",
       "returnGoType": "bool",
       "returnTypescriptType": "boolean"
@@ -9273,6 +9844,110 @@
     }
   },
   {
+    "name": "HandleOPDSRoot",
+    "trimmedName": "OPDSRoot",
+    "comments": [
+      "HandleOPDSRoot",
+      "",
+      "\t@summary returns the OPDS root navigation feed.",
+      "\t@route /api/v1/opds [GET]",
+      ""
+    ],
+    "filepath": "internal/handlers/opds.go",
+    "filename": "opds.go",
+    "api": {
+      "summary": "returns the OPDS root navigation feed.",
+      "descriptions": [],
+      "endpoint": "/api/v1/opds",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleOPDSDownloads",
+    "trimmedName": "OPDSDownloads",
+    "comments": [
+      "HandleOPDSDownloads",
+      "",
+      "\t@summary returns the OPDS list of manga with downloaded chapters.",
+      "\t@route /api/v1/opds/downloads [GET]",
+      ""
+    ],
+    "filepath": "internal/handlers/opds.go",
+    "filename": "opds.go",
+    "api": {
+      "summary": "returns the OPDS list of manga with downloaded chapters.",
+      "descriptions": [],
+      "endpoint": "/api/v1/opds/downloads",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleOPDSMedia",
+    "trimmedName": "OPDSMedia",
+    "comments": [
+      "HandleOPDSMedia",
+      "",
+      "\t@summary returns the OPDS acquisition feed for a manga.",
+      "\t@route /api/v1/opds/media/{id} [GET]",
+      ""
+    ],
+    "filepath": "internal/handlers/opds.go",
+    "filename": "opds.go",
+    "api": {
+      "summary": "returns the OPDS acquisition feed for a manga.",
+      "descriptions": [],
+      "endpoint": "/api/v1/opds/media/{id}",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "HandleOPDSPage",
+    "trimmedName": "OPDSPage",
+    "comments": [
+      "HandleOPDSPage",
+      "",
+      "\t@summary returns a single manga page for OPDS-PSE readers.",
+      "\t@route /api/v1/opds/page [GET]",
+      ""
+    ],
+    "filepath": "internal/handlers/opds.go",
+    "filename": "opds.go",
+    "api": {
+      "summary": "returns a single manga page for OPDS-PSE readers.",
+      "descriptions": [],
+      "endpoint": "/api/v1/opds/page",
+      "methods": [
+        "GET"
+      ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
     "name": "HandlePlaybackPlayVideo",
     "trimmedName": "PlaybackPlayVideo",
     "comments": [
@@ -10026,6 +10701,27 @@
     }
   },
   {
+    "name": "fetchChangelog",
+    "trimmedName": "fetchChangelog",
+    "comments": [
+      "fetchChangelog downloads and parses the changelog. Returns nil on error.",
+      ""
+    ],
+    "filepath": "internal/handlers/releases.go",
+    "filename": "releases.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
     "name": "HandleSaveIssueReport",
     "trimmedName": "SaveIssueReport",
     "comments": [
@@ -10229,6 +10925,48 @@
     "trimmedName": "createRequestBoundaryView",
     "comments": [
       "createRequestBoundaryView processes an HTTP request and returns a structure describing the request's host, IP, scheme, and related attributes.",
+      ""
+    ],
+    "filepath": "internal/handlers/request_boundary.go",
+    "filename": "request_boundary.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "forwardedClientIP",
+    "trimmedName": "forwardedClientIP",
+    "comments": [
+      "forwardedClientIP returns the first address from the right that is not a trusted proxy.",
+      ""
+    ],
+    "filepath": "internal/handlers/request_boundary.go",
+    "filename": "request_boundary.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "lastForwardedValue",
+    "trimmedName": "lastForwardedValue",
+    "comments": [
+      "lastForwardedValue returns the rightmost non-empty value of a forwarded header.",
       ""
     ],
     "filepath": "internal/handlers/request_boundary.go",
@@ -10920,6 +11658,28 @@
     }
   },
   {
+    "name": "newestSeanineLogFilename",
+    "trimmedName": "newestSeanineLogFilename",
+    "comments": [
+      "newestSeanineLogFilename returns the newest seanime-*.log file in dir.",
+      "Computed on demand instead of being shared between handlers.",
+      ""
+    ],
+    "filepath": "internal/handlers/status.go",
+    "filename": "status.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
     "name": "HandleDeleteLogs",
     "trimmedName": "DeleteLogs",
     "comments": [
@@ -11273,6 +12033,27 @@
     "trimmedName": "guardStrictFilesystemPath",
     "comments": [
       "guardStrictFilesystemPath validates if a filesystem path is allowed under strict security mode based on origin and root constraints.",
+      ""
+    ],
+    "filepath": "internal/handlers/strict_security.go",
+    "filename": "strict_security.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "resolveStrictPath",
+    "trimmedName": "resolveStrictPath",
+    "comments": [
+      "resolveStrictPath resolves symlinks in the existing parts of a path so a link cannot escape an allowed root.",
       ""
     ],
     "filepath": "internal/handlers/strict_security.go",

@@ -11,6 +11,7 @@ import { useAtom } from "jotai/react"
 import { atomWithStorage } from "jotai/utils"
 import React, { useState } from "react"
 import { toast } from "sonner"
+import { getAutoplayCountdownSeconds } from "./autoplay-countdown"
 import { getBatchSelectionParams } from "./batches.ts"
 
 const __autoplay_countdownAtom = atom(5)
@@ -296,12 +297,19 @@ export function useAutoplay() {
 
         setNextEpisode(episodeToPlay)
         setStreamingType(detectedType)
+
+        const countdownSeconds = getAutoplayCountdownSeconds(serverStatus?.settings?.library?.autoPlayNextEpisodeSkipCountdown)
+        if (countdownSeconds === 0) {
+            executeAutoplay(episodeToPlay, detectedType, playbackState)
+            return
+        }
+
         setIsActive(_ => {
             isActiveRef.current = true
             return true
         })
 
-        setCountdown(5)
+        setCountdown(countdownSeconds)
 
         // Start countdown timer
         countdownRef.current = setInterval(() => {
@@ -320,7 +328,7 @@ export function useAutoplay() {
         // Start main timer to trigger autoplay
         timerRef.current = setTimeout(() => {
             executeAutoplay(episodeToPlay, detectedType, playbackState)
-        }, 5000)
+        }, countdownSeconds * 1000)
 
     }
 

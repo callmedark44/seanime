@@ -10,8 +10,9 @@ const CAST_RECEIVER_NAMESPACE = "urn:x-cast:com.google.cast.receiver"
 const CAST_CONNECTION_NAMESPACE = "urn:x-cast:com.google.cast.tp.connection"
 const CAST_HEARTBEAT_NAMESPACE = "urn:x-cast:com.google.cast.tp.heartbeat"
 
-// TODO: https://cast.google.com/publish/
-const CAST_APP_ID = "TODO"
+// Use the Default Media Receiver unless a custom receiver app ID is configured.
+// A custom receiver is required for the subtitle/font relay.
+const CAST_APP_ID = process.env.SEANIME_CAST_APP_ID || "CC1AD845"
 
 class CastSender extends EventEmitter {
     constructor() {

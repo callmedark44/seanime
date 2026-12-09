@@ -1,6 +1,7 @@
 package library_explorer
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,12 +52,20 @@ func (l *LibraryExplorer) SuperUpdateFiles(opts []*SuperUpdateFileOptions) error
 		opt.Path = lf.Path
 	}
 
+	var (
+		errMu sync.Mutex
+		errs  []error
+	)
 	for _, opt := range opts {
 		go func(opt *SuperUpdateFileOptions) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			defer wg.Done()
-			_ = l.superUpdateFile(opt, lfs, lfsId, settings.GetLibrary().GetLibraryPaths())
+			if err := l.superUpdateFile(opt, lfs, lfsId, settings.GetLibrary().GetLibraryPaths()); err != nil {
+				errMu.Lock()
+				errs = append(errs, err)
+				errMu.Unlock()
+			}
 		}(opt)
 	}
 
@@ -66,6 +75,10 @@ func (l *LibraryExplorer) SuperUpdateFiles(opts []*SuperUpdateFileOptions) error
 	_, err = db_bridge.SaveLocalFiles(l.database, lfsId, lfs)
 	if err != nil {
 		return err
+	}
+
+	if len(errs) > 0 {
+		return errors.Join(errs...)
 	}
 
 	l.fileTree = nil
@@ -120,8 +133,23 @@ func (l *LibraryExplorer) superUpdateFile(opt *SuperUpdateFileOptions, lfs []*an
 
 	if opt.NewName != "" {
 		newPath := filepath.Join(filepath.Dir(opt.Path), opt.NewName)
-		// Update the file name
-		// If the local file exists, update the name
+		if newPath != opt.Path {
+			if destInfo, statErr := os.Stat(newPath); statErr == nil {
+				// Allow case-only renames on case-insensitive filesystems
+				srcInfo, srcErr := os.Stat(opt.Path)
+				if srcErr != nil || !os.SameFile(srcInfo, destInfo) {
+					return fmt.Errorf("destination already exists: %s", opt.NewName)
+				}
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				return statErr
+			}
+			// Rename the real file first
+			if err := os.Rename(opt.Path, newPath); err != nil {
+				return err
+			}
+		}
+
+		// Update the local file only after the rename succeeded
 		if found {
 			lf.Name = opt.NewName
 			// Update the parsed info
@@ -129,12 +157,6 @@ func (l *LibraryExplorer) superUpdateFile(opt *SuperUpdateFileOptions, lfs []*an
 			lf.ParsedData = newLf.ParsedData
 			lf.ParsedFolderData = newLf.ParsedFolderData
 			lf.Path = newPath
-		}
-
-		// Rename the real file name
-		err := os.Rename(opt.Path, newPath)
-		if err != nil {
-			return err
 		}
 	}
 

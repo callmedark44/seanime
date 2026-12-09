@@ -469,8 +469,12 @@ func (h *Handler) HandleGetMissingEpisodes(c echo.Context) error {
 		anime.ClearMissingEpisodesCache()
 	})
 
-	if missingEpisodesCache, ok := anime.GetMissingEpisodesCache(); ok {
-		return h.RespondWithData(c, h.withMissingEpisodeAvailability(missingEpisodesCache))
+	hostLibrary, fromNakama := h.App.NakamaManager.GetHostAnimeLibrary(c.Request().Context())
+
+	if !fromNakama {
+		if missingEpisodesCache, ok := anime.GetMissingEpisodesCache(); ok {
+			return h.RespondWithData(c, h.withMissingEpisodeAvailability(missingEpisodesCache))
+		}
 	}
 
 	// Get the user's anilist collection
@@ -484,6 +488,15 @@ func (h *Handler) HandleGetMissingEpisodes(c echo.Context) error {
 	lfs, _, err := db_bridge.GetLocalFiles(h.App.Database)
 	if err != nil {
 		return h.RespondWithError(c, err)
+	}
+
+	if fromNakama && hostLibrary != nil {
+		if hostLibrary.AnimeCollection != nil {
+			animeCollection = hostLibrary.AnimeCollection
+		}
+		if hostLibrary.LocalFiles != nil {
+			lfs = hostLibrary.LocalFiles
+		}
 	}
 
 	// Get the silenced media ids
@@ -502,7 +515,9 @@ func (h *Handler) HandleGetMissingEpisodes(c echo.Context) error {
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}
-	anime.SetMissingEpisodesCache(event.MissingEpisodes)
+	if !fromNakama {
+		anime.SetMissingEpisodesCache(event.MissingEpisodes)
+	}
 
 	return h.RespondWithData(c, h.withMissingEpisodeAvailability(event.MissingEpisodes))
 }
@@ -534,7 +549,9 @@ func (h *Handler) HandleGetUpcomingEpisodes(c echo.Context) error {
 		upcomingEpisodesCache = nil
 	})
 
-	if upcomingEpisodesCache != nil {
+	hostLibrary, fromNakama := h.App.NakamaManager.GetHostAnimeLibrary(c.Request().Context())
+
+	if !fromNakama && upcomingEpisodesCache != nil {
 		return h.RespondWithData(c, upcomingEpisodesCache)
 	}
 
@@ -542,6 +559,9 @@ func (h *Handler) HandleGetUpcomingEpisodes(c echo.Context) error {
 	animeCollection, err := h.App.GetAnimeCollection(false)
 	if err != nil {
 		return h.RespondWithError(c, err)
+	}
+	if fromNakama && hostLibrary != nil && hostLibrary.AnimeCollection != nil {
+		animeCollection = hostLibrary.AnimeCollection
 	}
 	upcomingEps := anime.NewUpcomingEpisodes(&anime.NewUpcomingEpisodesOptions{
 		AnimeCollection:     animeCollection,
@@ -555,7 +575,9 @@ func (h *Handler) HandleGetUpcomingEpisodes(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
-	upcomingEpisodesCache = event.UpcomingEpisodes
+	if !fromNakama {
+		upcomingEpisodesCache = event.UpcomingEpisodes
+	}
 
 	return h.RespondWithData(c, event.UpcomingEpisodes)
 }

@@ -34,8 +34,7 @@ func TestChapterDownloadQueueOrdersByChapterNumber(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, item)
 		require.NoError(t, database.UpdateChapterDownloadQueueItemStatus(item.Provider, item.MediaID, item.ChapterID, "downloading"))
-		_, err = database.DequeueChapterDownloadQueueItem()
-		require.NoError(t, err)
+		require.NoError(t, database.DequeueChapterDownloadQueueItem(item.Provider, item.MediaID, item.ChapterID))
 		return item.ChapterNumber
 	}
 

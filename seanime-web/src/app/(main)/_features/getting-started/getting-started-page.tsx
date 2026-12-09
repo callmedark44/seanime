@@ -1,4 +1,5 @@
 import { Status } from "@/api/generated/types"
+import { withBasePath } from "@/api/client/server-url"
 import { useGettingStarted } from "@/api/hooks/settings.hooks"
 import { useSetServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { GlowingEffect } from "@/components/shared/glowing-effect"
@@ -127,7 +128,7 @@ function StepIndicator({ currentStep, totalSteps, onStepClick }: { currentStep: 
             <div className="flex items-center justify-center mb-6">
                 <div className="relative mx-auto size-16">
                     <motion.img
-                        src="/seanime-logo.png"
+                        src={withBasePath("/seanime-logo.png")}
                         alt="Seanime Logo"
                         className="w-full h-full object-contain"
                         initial={{ opacity: 0 }}

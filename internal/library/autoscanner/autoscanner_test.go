@@ -47,8 +47,8 @@ func TestNewAutoScannerAppliesDefaultsAndSetters(t *testing.T) {
 
 func TestCanPersistEmptyLibrary(t *testing.T) {
 	dir := t.TempDir()
-	require.True(t, canPersistEmptyLibrary(&models.LibrarySettings{LibraryPath: dir}))
-	require.False(t, canPersistEmptyLibrary(&models.LibrarySettings{LibraryPath: filepath.Join(dir, "missing")}))
+	require.True(t, CanPersistEmptyLibrary(&models.LibrarySettings{LibraryPath: dir}))
+	require.False(t, CanPersistEmptyLibrary(&models.LibrarySettings{LibraryPath: filepath.Join(dir, "missing")}))
 }
 
 func TestAutoScannerHasLibraryChanged(t *testing.T) {

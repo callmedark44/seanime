@@ -36,6 +36,9 @@ type (
 		currentTorrentStatus TorrentStatus
 		cancelFunc           context.CancelFunc
 
+		// streamMu guards currentTorrent, currentFile and currentTorrentStatus.
+		// Lock order is mu -> streamMu. Never acquire mu while holding streamMu.
+		streamMu                    sync.RWMutex
 		mu                          sync.Mutex
 		stopCh                      chan struct{}                    // Closed when the media player stops
 		mediaPlayerPlaybackStatusCh chan *mediaplayer.PlaybackStatus // Continuously receives playback status
@@ -75,6 +78,59 @@ func NewClient(repository *Repository) *Client {
 	}
 
 	return ret
+}
+
+// setCurrentStream atomically sets the active torrent and file.
+func (c *Client) setCurrentStream(t *torrent.Torrent, f *torrent.File) {
+	c.streamMu.Lock()
+	defer c.streamMu.Unlock()
+	c.currentTorrent = mo.Some(t)
+	c.currentFile = mo.Some(f)
+}
+
+// clearCurrentStream resets the active torrent, file and status.
+func (c *Client) clearCurrentStream() {
+	c.streamMu.Lock()
+	defer c.streamMu.Unlock()
+	c.currentTorrent = mo.None[*torrent.Torrent]()
+	c.currentFile = mo.None[*torrent.File]()
+	c.currentTorrentStatus = TorrentStatus{}
+}
+
+func (c *Client) getCurrentTorrent() (*torrent.Torrent, bool) {
+	c.streamMu.RLock()
+	defer c.streamMu.RUnlock()
+	return c.currentTorrent.Get()
+}
+
+func (c *Client) getCurrentFile() (*torrent.File, bool) {
+	c.streamMu.RLock()
+	defer c.streamMu.RUnlock()
+	return c.currentFile.Get()
+}
+
+// getCurrentStream returns the active torrent and file only when both are set.
+func (c *Client) getCurrentStream() (*torrent.Torrent, *torrent.File, bool) {
+	c.streamMu.RLock()
+	defer c.streamMu.RUnlock()
+	t, torrentOk := c.currentTorrent.Get()
+	f, fileOk := c.currentFile.Get()
+	if !torrentOk || !fileOk {
+		return nil, nil, false
+	}
+	return t, f, true
+}
+
+func (c *Client) getTorrentStatus() TorrentStatus {
+	c.streamMu.RLock()
+	defer c.streamMu.RUnlock()
+	return c.currentTorrentStatus
+}
+
+func (c *Client) setTorrentStatus(s TorrentStatus) {
+	c.streamMu.Lock()
+	defer c.streamMu.Unlock()
+	c.currentTorrentStatus = s
 }
 
 // initializeClient will create and torrent client.
@@ -162,7 +218,7 @@ func (c *Client) initializeClient() error {
 
 			case status := <-c.mediaPlayerPlaybackStatusCh:
 				// DEVNOTE: When this is received, "default" case is executed right after
-				if status != nil && c.currentFile.IsPresent() && c.repository.playback.currentVideoDuration == 0 {
+				if _, fileOk := c.getCurrentFile(); status != nil && fileOk && c.repository.playback.currentVideoDuration == 0 {
 					// If the stored video duration is 0 but the media player status shows a duration that is not 0
 					// we know that the video has been loaded and is playing
 					if c.repository.playback.currentVideoDuration == 0 && status.Duration > 0 {
@@ -175,9 +231,9 @@ func (c *Client) initializeClient() error {
 				}
 			default:
 				c.mu.Lock()
-				if c.torrentClient.IsPresent() && c.currentTorrent.IsPresent() && c.currentFile.IsPresent() {
-					t := c.currentTorrent.MustGet()
-					f := c.currentFile.MustGet()
+				t, torrentOk := c.getCurrentTorrent()
+				f, fileOk := c.getCurrentFile()
+				if c.torrentClient.IsPresent() && torrentOk && fileOk {
 
 					// Get the current time
 					now := time.Now()
@@ -212,26 +268,24 @@ func (c *Client) initializeClient() error {
 					c.lastBytesWrittenData = (&bytesWrittenData).Int64()
 					c.lastSpeedCheck = now
 
-					if t.PeerConns() != nil {
-						c.currentTorrentStatus.Seeders = len(t.PeerConns())
-					}
-
-					c.currentTorrentStatus = TorrentStatus{
+					prevStatus := c.getTorrentStatus()
+					newStatus := TorrentStatus{
 						Size:               size,
-						UploadProgress:     (&bytesWrittenData).Int64() - c.currentTorrentStatus.UploadProgress,
+						UploadProgress:     (&bytesWrittenData).Int64() - prevStatus.UploadProgress,
 						DownloadSpeed:      downloadSpeed,
 						UploadSpeed:        uploadSpeed,
 						DownloadProgress:   downloadProgress,
-						ProgressPercentage: c.getTorrentPercentage(c.currentTorrent, c.currentFile),
+						ProgressPercentage: c.getTorrentPercentage(t, f),
 						Seeders:            t.Stats().ConnectedSeeders,
 					}
-					c.repository.sendStateEvent(eventTorrentStatus, c.currentTorrentStatus)
+					c.setTorrentStatus(newStatus)
+					c.repository.sendStateEvent(eventTorrentStatus, newStatus)
 					if time.Since(c.lastProgressLog) >= 3*time.Second {
 						c.repository.logger.Trace().Msgf("torrentstream: Progress: %.2f%%, Download speed: %s, Upload speed: %s, Size: %s",
-							c.currentTorrentStatus.ProgressPercentage,
-							c.currentTorrentStatus.DownloadSpeed,
-							c.currentTorrentStatus.UploadSpeed,
-							c.currentTorrentStatus.Size)
+							newStatus.ProgressPercentage,
+							newStatus.DownloadSpeed,
+							newStatus.UploadSpeed,
+							newStatus.Size)
 						c.lastProgressLog = now
 					}
 					if time.Since(c.lastFileCleanup) > 5*time.Second {
@@ -263,7 +317,8 @@ func (c *Client) GetStreamingUrl() string {
 	if c.torrentClient.IsAbsent() {
 		return ""
 	}
-	if c.currentFile.IsAbsent() {
+	currentFile, fileOk := c.getCurrentFile()
+	if !fileOk {
 		return ""
 	}
 	settings, ok := c.repository.settings.Get()
@@ -279,7 +334,7 @@ func (c *Client) GetStreamingUrl() string {
 	if settings.StreamUrlAddress != "" {
 		address = settings.StreamUrlAddress
 	}
-	ret := fmt.Sprintf("http://%s/api/v1/torrentstream/stream/%s", address, url.PathEscape(c.currentFile.MustGet().DisplayPath()))
+	ret := fmt.Sprintf("http://%s/api/v1/torrentstream/stream/%s", address, url.PathEscape(currentFile.DisplayPath()))
 	if strings.HasPrefix(ret, "http://http") {
 		ret = strings.Replace(ret, "http://http", "http", 1)
 	}
@@ -291,11 +346,12 @@ func (c *Client) GetExternalPlayerStreamingUrl() string {
 	if c.torrentClient.IsAbsent() {
 		return ""
 	}
-	if c.currentFile.IsAbsent() {
+	currentFile, fileOk := c.getCurrentFile()
+	if !fileOk {
 		return ""
 	}
 
-	ret := fmt.Sprintf("{{SCHEME}}://{{HOST}}/api/v1/torrentstream/stream/%s", url.PathEscape(c.currentFile.MustGet().DisplayPath()))
+	ret := fmt.Sprintf("{{SCHEME}}://{{HOST}}/api/v1/torrentstream/stream/%s", url.PathEscape(currentFile.DisplayPath()))
 	ret += c.repository.directStreamManager.GetHMACTokenQueryParam("/api/v1/torrentstream/stream", "?")
 	return ret
 }
@@ -493,8 +549,7 @@ func (c *Client) Shutdown() (errs []error) {
 		return
 	}
 	c.dropTorrents()
-	c.currentTorrent = mo.None[*torrent.Torrent]()
-	c.currentTorrentStatus = TorrentStatus{}
+	c.clearCurrentStream()
 	c.repository.logger.Debug().Msg("torrentstream: Closing torrent client")
 	return c.torrentClient.MustGet().Close()
 }
@@ -586,17 +641,17 @@ func (c *Client) cleanupTorrentFiles(t *torrent.Torrent, keepFiles ...*torrent.F
 }
 
 func (c *Client) cleanupActiveTorrentFiles() {
-	if c.currentTorrent.IsPresent() && c.currentFile.IsPresent() {
-		currentTorrent := c.currentTorrent.MustGet()
-		keepFiles := []*torrent.File{c.currentFile.MustGet()}
-		if prepared, ok := c.repository.preloadedStream.Get(); ok && prepared.Torrent.InfoHash() == currentTorrent.InfoHash() {
+	currentTorrent, currentFile, ok := c.getCurrentStream()
+	if ok {
+		keepFiles := []*torrent.File{currentFile}
+		if prepared, preparedOk := c.repository.preloadedStream.Get(); preparedOk && prepared.Torrent.InfoHash() == currentTorrent.InfoHash() {
 			keepFiles = append(keepFiles, prepared.File)
 		}
 		c.cleanupTorrentFiles(currentTorrent, keepFiles...)
 	}
 
-	if prepared, ok := c.repository.preloadedStream.Get(); ok {
-		if c.currentTorrent.IsPresent() && c.currentTorrent.MustGet().InfoHash() == prepared.Torrent.InfoHash() {
+	if prepared, preparedOk := c.repository.preloadedStream.Get(); preparedOk {
+		if current, currentOk := c.getCurrentTorrent(); currentOk && current.InfoHash() == prepared.Torrent.InfoHash() {
 			return
 		}
 		c.cleanupTorrentFiles(prepared.Torrent, prepared.File)
@@ -641,8 +696,8 @@ func (c *Client) dropExcessTorrents(keep ...metainfo.Hash) {
 	}
 
 	// Keep current torrent
-	if c.currentTorrent.IsPresent() {
-		keepHashes[c.currentTorrent.MustGet().InfoHash()] = true
+	if current, ok := c.getCurrentTorrent(); ok {
+		keepHashes[current.InfoHash()] = true
 	}
 
 	// Keep prepared torrent
@@ -673,27 +728,25 @@ func (c *Client) dropExcessTorrents(keep ...metainfo.Hash) {
 
 // getTorrentPercentage returns the percentage of the current torrent file
 // If no torrent is selected, it returns -1
-func (c *Client) getTorrentPercentage(t mo.Option[*torrent.Torrent], f mo.Option[*torrent.File]) float64 {
-	if t.IsAbsent() || f.IsAbsent() {
+func (c *Client) getTorrentPercentage(t *torrent.Torrent, f *torrent.File) float64 {
+	if t == nil || f == nil {
 		return -1
 	}
 
-	if f.MustGet().Length() == 0 {
+	if f.Length() == 0 {
 		return 0
 	}
 
-	return float64(f.MustGet().BytesCompleted()) / float64(f.MustGet().Length()) * 100
+	return float64(f.BytesCompleted()) / float64(f.Length()) * 100
 }
 
 // readyToStream determines if enough of the file has been downloaded to begin streaming.
 // Requires the first contiguous playback window to be complete.
 func (c *Client) readyToStream() bool {
-	if c.currentTorrent.IsAbsent() || c.currentFile.IsAbsent() {
+	torrent, file, ok := c.getCurrentStream()
+	if !ok {
 		return false
 	}
-
-	file := c.currentFile.MustGet()
-	torrent := c.currentTorrent.MustGet()
 
 	// If metadata/info is not loaded yet, fallback to aggregate check
 	if torrent.Info() == nil {
@@ -752,14 +805,13 @@ func (c *Client) readyToStream() bool {
 func (c *Client) ResetBaselines() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.currentTorrent.IsPresent() {
-		t := c.currentTorrent.MustGet()
+	if t, ok := c.getCurrentTorrent(); ok {
 		stats := t.Stats()
 		c.lastBytesReadUseful = stats.BytesReadUsefulData.Int64()
 		c.lastBytesWrittenData = stats.BytesWrittenData.Int64()
 		c.lastBytesCompleted = 0
-		if c.currentFile.IsPresent() {
-			c.lastBytesCompleted = c.currentFile.MustGet().BytesCompleted()
+		if f, fileOk := c.getCurrentFile(); fileOk {
+			c.lastBytesCompleted = f.BytesCompleted()
 		}
 	} else {
 		c.lastBytesReadUseful = 0

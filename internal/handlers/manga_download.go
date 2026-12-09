@@ -1,13 +1,92 @@
 package handlers
 
 import (
+	"archive/zip"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"seanime/internal/core"
 	"seanime/internal/events"
 	"seanime/internal/manga"
 	chapter_downloader "seanime/internal/manga/downloader"
+	seanimeutil "seanime/internal/util"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 )
+
+// splitChapterArchivePath splits "Title/1.cbz/01.jxl" into "Title/1.cbz" and "01.jxl".
+func splitChapterArchivePath(p string) (archiveRel string, entryName string, ok bool) {
+	lower := strings.ToLower(p)
+	idx := strings.Index(lower, chapter_downloader.ChapterArchiveExtension+"/")
+	if idx < 0 {
+		return "", "", false
+	}
+	boundary := idx + len(chapter_downloader.ChapterArchiveExtension)
+	return p[:boundary], p[boundary+1:], true
+}
+
+// serveChapterArchiveEntry serves a single entry from a packed chapter archive.
+func serveChapterArchiveEntry(c echo.Context, app *core.App, archiveRel string, entryName string) error {
+	root, err := os.OpenRoot(app.Config.Manga.DownloadDir)
+	if err != nil {
+		return echo.ErrNotFound
+	}
+	defer root.Close()
+
+	archive, err := root.Open(filepath.FromSlash(archiveRel))
+	if err != nil {
+		return echo.ErrNotFound
+	}
+	defer archive.Close()
+
+	stat, err := archive.Stat()
+	if err != nil {
+		return echo.ErrNotFound
+	}
+
+	zr, err := zip.NewReader(archive, stat.Size())
+	if err != nil {
+		return echo.ErrInternalServerError
+	}
+
+	if unescaped, err := url.PathUnescape(entryName); err == nil {
+		entryName = unescaped
+	}
+
+	for _, f := range zr.File {
+		if f.Name != entryName {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return echo.ErrInternalServerError
+		}
+		defer rc.Close()
+
+		if seanimeutil.IsJXLPath(entryName) {
+			if seanimeutil.AcceptsJXL(c.Request().Header.Get(echo.HeaderAccept)) {
+				return c.Stream(http.StatusOK, "image/jxl", rc)
+			}
+			data, contentType, err := seanimeutil.TranscodeJXL(rc)
+			if err != nil {
+				return echo.ErrInternalServerError
+			}
+			return c.Blob(http.StatusOK, contentType, data)
+		}
+
+		contentType := mime.TypeByExtension(filepath.Ext(entryName))
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		return c.Stream(http.StatusOK, contentType, rc)
+	}
+
+	return echo.ErrNotFound
+}
 
 // HandleDownloadMangaChapters
 //
@@ -30,12 +109,21 @@ func (h *Handler) HandleDownloadMangaChapters(c echo.Context) error {
 
 	h.App.WSEventManager.SendEvent(events.InfoToast, "Adding chapters to download queue...")
 
+	// Resolve the manga title so downloads can be grouped under a named folder.
+	title := ""
+	if collection, err := h.App.GetMangaCollection(false); err == nil {
+		if entry, ok := collection.GetListEntryFromMangaId(b.MediaId); ok && entry.GetMedia() != nil {
+			title = entry.GetMedia().GetPreferredTitle()
+		}
+	}
+
 	// Add chapters to the download queue
 	for _, chapterId := range b.ChapterIds {
 		err := h.App.MangaDownloader.DownloadChapter(manga.DownloadChapterOptions{
 			Provider:  b.Provider,
 			MediaId:   b.MediaId,
 			ChapterId: chapterId,
+			Title:     title,
 			StartNow:  b.StartNow,
 		})
 		if err != nil {

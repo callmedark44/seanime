@@ -1,4 +1,7 @@
 import { HIDE_IMAGES } from "@/types/constants"
+import { withBasePath } from "@/api/client/server-url"
+import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
+import { useLanczosImage } from "@/lib/image/use-lanczos-image"
 import { getImageUrl } from "@/lib/server/assets"
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react"
 
@@ -44,8 +47,12 @@ export const SeaImage = forwardRef<HTMLImageElement, ImageProps & { isExternal?:
                     const rect = element.getBoundingClientRect()
                     if (rect.width < 1 || rect.height < 1) return
                     const dpr = Math.min(window.devicePixelRatio || 1, 3)
-                    const width = Math.min(1024, Math.max(64, Math.round((rect.width * dpr) / 32) * 32))
-                    const height = Math.min(1024, Math.max(64, Math.round((rect.height * dpr) / 32) * 32))
+                    // Dynamic bound: the display's own device-pixel size, so every monitor gets its
+                    // native resolution (the server clamps at 4096 as the final authority).
+                    const screenMax = Math.max(window.screen?.width || 0, window.screen?.height || 0) * dpr
+                    const maxDimension = screenMax > 0 ? screenMax : Number.POSITIVE_INFINITY
+                    const width = Math.max(64, Math.min(Math.round((rect.width * dpr) / 32) * 32, maxDimension))
+                    const height = Math.max(64, Math.min(Math.round((rect.height * dpr) / 32) * 32, maxDimension))
                     setMeasuredSize(prev => prev?.width === width && prev?.height === height ? prev : { width, height })
                 })
             }
@@ -72,7 +79,7 @@ export const SeaImage = forwardRef<HTMLImageElement, ImageProps & { isExternal?:
             return <Image
                 ref={setImageRef}
                 {...props}
-                src="/no-cover.png"
+                src={withBasePath("/no-cover.png")}
                 className={props.className}
                 alt={props.alt || "cover"}
                 fill={fill}
@@ -170,6 +177,20 @@ const Image = forwardRef<HTMLImageElement, _ImageProps>((
 
     const staticBlur = isStaticImport ? src.blurDataURL : undefined
 
+    // Downscale the displayed bitmap with Lanczos (all CPU threads) when enabled.
+    const imgRef = useRef<HTMLImageElement | null>(null)
+    const mergedRef = useCallback((node: HTMLImageElement | null) => {
+        imgRef.current = node
+        if (typeof ref === "function") {
+            ref(node)
+        } else if (ref) {
+            (ref as React.MutableRefObject<HTMLImageElement | null>).current = node
+        }
+    }, [ref])
+    const serverStatus = useServerStatus()
+    const lanczosEnabled = !!serverStatus?.settings?.app?.enableLanczosImageResize
+    useLanczosImage(imgRef, typeof imageSrc === "string" ? imageSrc : undefined, lanczosEnabled && !HIDE_IMAGES, isLoaded)
+
     useEffect(() => {
         const previous = previousImageSrc.current
         const next = typeof imageSrc === "string" ? imageSrc : undefined
@@ -207,7 +228,7 @@ const Image = forwardRef<HTMLImageElement, _ImageProps>((
 
     return (
         <img
-            ref={ref}
+            ref={mergedRef}
             src={imageSrc}
             alt={alt}
             width={imageWidth}

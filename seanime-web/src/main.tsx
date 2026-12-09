@@ -1,3 +1,4 @@
+import { getServerBasePath } from "@/api/client/server-url"
 import { useIsSimulatedUser } from "@/app/(main)/_hooks/use-server-status"
 import { ClientProviders, queryClient, store } from "@/app/client-providers"
 import "./app/globals.css"
@@ -21,6 +22,7 @@ function createAppRouter(defaultPreload: RouterPreloadMode, defaultPreloadDelay?
     const viewTransition = getDenshiViewTransition()
     const router = createRouter({
         routeTree,
+        basepath: getServerBasePath() || undefined,
         defaultPreload,
         defaultPreloadDelay,
         context: {

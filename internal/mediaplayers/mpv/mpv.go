@@ -842,8 +842,8 @@ func (m *Mpv) createCmd(filePath string, args ...string) (*exec.Cmd, error) {
 	}
 
 	if filePath != "" {
-		// escapedFilePath := url.PathEscape(filePath)
-		args = append(args, filePath)
+		// "--" stops option parsing so a path starting with "-" cannot be treated as an mpv option
+		args = append(args, "--", filePath)
 	}
 
 	binaryPath := "mpv"

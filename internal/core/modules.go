@@ -190,6 +190,15 @@ func (a *App) initModulesOnce() {
 		DownloadDir:    a.Config.Manga.DownloadDir,
 		Repository:     a.MangaRepository,
 		IsOfflineRef:   a.IsOfflineRef(),
+		GetMangaSettings: func() *models.MangaSettings {
+			if a.Settings == nil {
+				return nil
+			}
+			return a.Settings.GetManga()
+		},
+		GetMangaCollection: func() (*anilist.MangaCollection, error) {
+			return a.GetMangaCollection(false)
+		},
 	})
 
 	a.MangaDownloader.Start()
@@ -703,9 +712,10 @@ func (a *App) InitOrRefreshModules() {
 	// |   Library Watcher   |
 	// +---------------------+
 
-	// Initialize library watcher
+	// Initialize library watcher synchronously (under moduleMu) so concurrent
+	// settings saves cannot leak a watcher by re-initializing it in parallel.
 	if settings.Library != nil && len(settings.Library.LibraryPath) > 0 {
-		go a.initLibraryWatcher(settings.Library.GetLibraryPaths())
+		a.initLibraryWatcher(settings.Library.GetLibraryPaths())
 	}
 
 	// +---------------------+

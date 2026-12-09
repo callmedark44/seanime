@@ -5,21 +5,30 @@ import (
 	"seanime/internal/database/db"
 	"seanime/internal/database/models"
 	"seanime/internal/library/anime"
+	"sync"
 
 	"github.com/goccy/go-json"
 	"github.com/samber/mo"
 	"gorm.io/gorm"
 )
 
-var CurrLocalFilesDbId uint
-var CurrLocalFiles mo.Option[[]*anime.LocalFile]
+var (
+	localFilesMu       sync.RWMutex
+	CurrLocalFilesDbId uint
+	CurrLocalFiles     mo.Option[[]*anime.LocalFile]
+)
 
 // GetLocalFiles will return the latest local files and the id of the entry.
 func GetLocalFiles(db *db.Database) ([]*anime.LocalFile, uint, error) {
 
+	localFilesMu.RLock()
 	if CurrLocalFiles.IsPresent() {
-		return CurrLocalFiles.MustGet(), CurrLocalFilesDbId, nil
+		lfs := CurrLocalFiles.MustGet()
+		id := CurrLocalFilesDbId
+		localFilesMu.RUnlock()
+		return lfs, id, nil
 	}
+	localFilesMu.RUnlock()
 
 	// Get the latest entry
 	var res models.LocalFiles
@@ -37,8 +46,10 @@ func GetLocalFiles(db *db.Database) ([]*anime.LocalFile, uint, error) {
 
 	db.Logger.Debug().Msg("db: Local files retrieved")
 
+	localFilesMu.Lock()
 	CurrLocalFiles = mo.Some(lfs)
 	CurrLocalFilesDbId = res.ID
+	localFilesMu.Unlock()
 
 	return lfs, res.ID, nil
 }
@@ -68,8 +79,10 @@ func SaveLocalFiles(db *db.Database, lfsId uint, lfs []*anime.LocalFile) ([]*ani
 		return lfs, nil
 	}
 
+	localFilesMu.Lock()
 	CurrLocalFiles = mo.Some(retLfs)
 	CurrLocalFilesDbId = ret.ID
+	localFilesMu.Unlock()
 
 	return retLfs, nil
 }
@@ -92,8 +105,10 @@ func InsertLocalFiles(db *db.Database, lfs []*anime.LocalFile) ([]*anime.LocalFi
 		return nil, err
 	}
 
+	localFilesMu.Lock()
 	CurrLocalFiles = mo.Some(lfs)
 	CurrLocalFilesDbId = ret.ID
+	localFilesMu.Unlock()
 
 	return lfs, nil
 

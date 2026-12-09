@@ -1,4 +1,4 @@
-import { getServerBaseUrl } from "@/api/client/server-url"
+import { getAppPathname, getServerBaseUrl, withBasePath } from "@/api/client/server-url"
 import { SERVER_AUTH_TOKEN_STORAGE_KEY, serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
 import { getClientId, getClientIdProof, setClientIdentity } from "@/lib/server/client-id"
 import { __clientPlatform__ } from "@/types/constants"
@@ -72,11 +72,11 @@ function _handleAuthFailure() {
     clearStoredServerAuthToken()
 
     if (typeof window === "undefined") return
-    if (window.location.pathname.startsWith("/public/auth")) return
+    if (getAppPathname().startsWith("/public/auth")) return
     if (authRedirectInProgress) return
 
     authRedirectInProgress = true
-    window.location.replace("/public/auth")
+    window.location.replace(withBasePath("/public/auth"))
 }
 
 function checkAuthError(error: SeaError | AxiosError | null | undefined) {

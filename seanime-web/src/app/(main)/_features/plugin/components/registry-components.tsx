@@ -6,6 +6,7 @@ import { Button, ButtonProps } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/components/ui/core/styling"
 import { DatePicker } from "@/components/ui/date-picker"
+import { Drawer } from "@/components/ui/drawer"
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { Modal } from "@/components/ui/modal"
@@ -708,6 +709,55 @@ export function PluginModal(props: PluginModalProps) {
         >
             {props.items && <RenderPluginComponents data={props.items} />}
         </Modal>
+    )
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Offcanvas
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+interface PluginOffcanvasProps {
+    trigger?: any
+    title?: string
+    description?: string
+    items?: any[]
+    footer?: any[]
+    open?: boolean
+    onOpenChange?: string
+    side?: "top" | "right" | "bottom" | "left"
+    size?: "sm" | "md" | "lg" | "xl" | "full"
+    className?: string
+}
+
+export function PluginOffcanvas(props: PluginOffcanvasProps) {
+    const { sendEventHandlerTriggeredEvent } = usePluginSendEventHandlerTriggeredEvent()
+    const { trayIcon } = usePluginTray()
+    const [isOpen, setIsOpen] = React.useState(props.open ?? false)
+
+    function handleOpenChange(open: boolean) {
+        setIsOpen(open)
+        if (props.onOpenChange) {
+            sendEventHandlerTriggeredEvent({
+                handlerName: props.onOpenChange,
+                event: { open },
+            }, trayIcon.extensionId)
+        }
+    }
+
+    return (
+        <Drawer
+            trigger={props.trigger ? <div className="w-fit"><RenderPluginComponents data={props.trigger} /></div> : undefined}
+            title={props.title}
+            description={props.description}
+            open={isOpen}
+            onOpenChange={handleOpenChange}
+            side={props.side ?? "right"}
+            size={props.size ?? "md"}
+            contentClass={props.className}
+            footer={props.footer ? <RenderPluginComponents data={props.footer} /> : undefined}
+        >
+            {props.items && <RenderPluginComponents data={props.items} />}
+        </Drawer>
     )
 }
 

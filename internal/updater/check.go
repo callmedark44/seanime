@@ -74,6 +74,7 @@ type (
 			CreatedAt          string `json:"created_at"`
 			UpdatedAt          string `json:"updated_at"`
 			BrowserDownloadURL string `json:"browser_download_url"`
+			Digest             string `json:"digest"`
 		} `json:"assets"`
 		TarballURL string `json:"tarball_url"`
 		ZipballURL string `json:"zipball_url"`
@@ -105,6 +106,7 @@ type (
 		Uploaded           bool   `json:"uploaded"`
 		Size               int64  `json:"size"`
 		BrowserDownloadUrl string `json:"browser_download_url"`
+		Digest             string `json:"digest,omitempty"`
 	}
 )
 
@@ -219,6 +221,7 @@ func (u *Updater) fetchLatestReleaseFromGitHub() (*Release, error) {
 			Uploaded:           asset.State == "uploaded",
 			Size:               asset.Size,
 			BrowserDownloadUrl: asset.BrowserDownloadURL,
+			Digest:             asset.Digest,
 		}
 	}
 

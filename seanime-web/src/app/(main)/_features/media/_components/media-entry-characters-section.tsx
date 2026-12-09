@@ -29,6 +29,26 @@ export function MediaEntryCharactersSection(props: RelationsRecommendationsSecti
         return details?.characters?.edges?.filter(n => n.role === "MAIN" || n.role === "SUPPORTING") || []
     }, [details?.characters?.edges])
 
+    // Character info only appears after the mouse rests on the card.
+    const [hoveredCharacterId, setHoveredCharacterId] = React.useState<number | null>(null)
+    const hoverTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+    const clearHoverTimer = React.useCallback(() => {
+        if (hoverTimer.current) {
+            clearTimeout(hoverTimer.current)
+            hoverTimer.current = null
+        }
+    }, [])
+    React.useEffect(() => clearHoverTimer, [])
+    const handleCharacterEnter = React.useCallback((id: number | undefined) => {
+        clearHoverTimer()
+        if (id === undefined) return
+        hoverTimer.current = setTimeout(() => setHoveredCharacterId(id), 600)
+    }, [clearHoverTimer])
+    const handleCharacterLeave = React.useCallback(() => {
+        clearHoverTimer()
+        setHoveredCharacterId(null)
+    }, [clearHoverTimer])
+
     if (loading && !details) return <MediaEntryDetailsSkeleton isMangaPage={isMangaPage} showCards={false} />
     if (characters.length === 0) return null
 
@@ -57,6 +77,8 @@ export function MediaEntryCharactersSection(props: RelationsRecommendationsSecti
                                     : "py-3",
                                 "pr-12",
                             )}
+                            onMouseEnter={() => handleCharacterEnter(edge?.node?.id)}
+                            onMouseLeave={handleCharacterLeave}
                             {...rest}
                         >
 
@@ -99,17 +121,22 @@ export function MediaEntryCharactersSection(props: RelationsRecommendationsSecti
                                     </p>
                                 </SeaLink>
 
-                                {edge?.node?.age && <p data-media-entry-characters-section-grid-item-content-age className="text-sm">
-                                    {edge?.node?.age} years old
-                                </p>}
+                                <div className={cn(
+                                    "transition-opacity duration-200",
+                                    hoveredCharacterId === edge?.node?.id ? "opacity-100" : "opacity-0",
+                                )}>
+                                    {edge?.node?.age && <p data-media-entry-characters-section-grid-item-content-age className="text-sm">
+                                        {edge?.node?.age} years old
+                                    </p>}
 
-                                <p data-media-entry-characters-section-grid-item-content-role className="text-[--muted] text-xs">
-                                    {edge?.role}
-                                </p>
+                                    <p data-media-entry-characters-section-grid-item-content-role className="text-[--muted] text-xs">
+                                        {edge?.role}
+                                    </p>
 
-                                {edge?.node?.isFavourite && <div data-media-entry-characters-section-grid-item-content-favourite>
-                                    <BiSolidHeart className="text-pink-600 text-lg block" />
-                                </div>}
+                                    {edge?.node?.isFavourite && <div data-media-entry-characters-section-grid-item-content-favourite>
+                                        <BiSolidHeart className="text-pink-600 text-lg block" />
+                                    </div>}
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -24,7 +25,7 @@ var (
 // If the decompression fails, the returned string will be the directory to the compressed file
 // If the decompression is successful, the returned string will be the directory to the extracted files
 func (u *Updater) DownloadLatestRelease(assetUrl, dest string) (string, error) {
-	if u.LatestRelease == nil {
+	if u.getLatestRelease() == nil {
 		return "", errors.New("no new release found")
 	}
 
@@ -52,7 +53,7 @@ func (u *Updater) DownloadLatestRelease(assetUrl, dest string) (string, error) {
 }
 
 func (u *Updater) DownloadLatestReleaseN(assetUrl, dest, folderName string) (string, error) {
-	if u.LatestRelease == nil {
+	if u.getLatestRelease() == nil {
 		return "", errors.New("no new release found")
 	}
 
@@ -87,7 +88,7 @@ func sanitizeUpdateFolderName(name string) (string, error) {
 }
 
 func (u *Updater) decompressZip(archivePath string, folderName string) (dest string, err error) {
-	topFolderName := "seanime-" + u.LatestRelease.Version
+	topFolderName := "seanime-" + u.getLatestRelease().Version
 	if folderName != "" {
 		topFolderName = folderName
 	}
@@ -170,7 +171,7 @@ func (u *Updater) decompressZip(archivePath string, folderName string) (dest str
 }
 
 func (u *Updater) decompressTarGz(archivePath string, folderName string) (dest string, err error) {
-	topFolderName := "seanime-" + u.LatestRelease.Version
+	topFolderName := "seanime-" + u.getLatestRelease().Version
 	if folderName != "" {
 		topFolderName = folderName
 	}
@@ -299,7 +300,14 @@ func (u *Updater) downloadAsset(assetUrl, dest string) (fp string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
-	client := &http.Client{}
+	client := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			return validateUpdateURL(req.URL.String())
+		},
+	}
 	if u.client != nil {
 		client.Transport = u.client.Transport
 	}
@@ -340,7 +348,94 @@ func (u *Updater) downloadAsset(assetUrl, dest string) (fp string, err error) {
 		return "", err
 	}
 
+	// Verify the archive against the digest and detached signature published in the release metadata.
+	digest := ""
+	sigURL := ""
+	assetName := filepath.Base(assetUrl)
+	if release := u.getLatestRelease(); release != nil {
+		for _, asset := range release.Assets {
+			switch {
+			case asset.BrowserDownloadUrl == assetUrl:
+				digest = asset.Digest
+			case asset.Name == assetName+".sig":
+				sigURL = asset.BrowserDownloadUrl
+			}
+		}
+	}
+	if digest != "" {
+		if err := verifyFileDigest(fp, digest); err != nil {
+			_ = os.Remove(fp)
+			u.logger.Error().Err(err).Msg("updater: Release asset failed digest verification")
+			return "", err
+		}
+	} else {
+		u.logger.Warn().Msg("updater: release asset has no digest, archive integrity not verified")
+	}
+
+	// Verify the Ed25519 signature when a public key is embedded in this build.
+	if updatePublicKey != "" {
+		if sigURL == "" {
+			_ = os.Remove(fp)
+			return "", fmt.Errorf("%w: %s", ErrUnsignedRelease, assetName)
+		}
+		sig, err := u.fetchText(sigURL, maxSignatureBytes)
+		if err != nil {
+			_ = os.Remove(fp)
+			return "", err
+		}
+		if err := verifyFileSignature(fp, strings.TrimSpace(sig)); err != nil {
+			_ = os.Remove(fp)
+			u.logger.Error().Err(err).Msg("updater: Release asset failed signature verification")
+			return "", err
+		}
+	}
+
 	return
+}
+
+// fetchText downloads a small text asset (e.g. a detached signature).
+func (u *Updater) fetchText(rawURL string, limit int64) (string, error) {
+	if err := validateUpdateURL(rawURL); err != nil {
+		return "", err
+	}
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := u.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("failed to download file, %s", resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// verifyFileDigest checks a file against a GitHub-style digest ("sha256:<hex>").
+func verifyFileDigest(fp string, digest string) error {
+	algo, want, ok := strings.Cut(digest, ":")
+	if !ok || !strings.EqualFold(algo, "sha256") {
+		return fmt.Errorf("unsupported digest format %q", digest)
+	}
+	f, err := os.Open(fp)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if got := fmt.Sprintf("%x", h.Sum(nil)); !strings.EqualFold(got, want) {
+		return fmt.Errorf("digest mismatch: expected %s, got %s", want, got)
+	}
+	return nil
 }
 
 func (u *Updater) getFilePath(url, dest string) string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"reflect"
 	gojautil "seanime/internal/util/goja"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 	"github.com/dop251/goja"
 	"github.com/rs/zerolog/log"
@@ -31,6 +34,64 @@ type ChromeDP struct {
 	browsers   map[string]*Browser
 	browserMu  sync.RWMutex
 	closeOnce  sync.Once
+	rules      []accessRule // navigation allowlist, same rules as fetch; nil means unrestricted
+}
+
+// SetAllowedDomains restricts browser navigation to the given domains (same rules as fetch).
+// An empty slice allows nothing.
+func (c *ChromeDP) SetAllowedDomains(domains []string) {
+	f := &Fetch{allowedDomains: domains}
+	f.compileRules()
+	c.rules = f.rules
+}
+
+// isURLAllowed reports whether the extension's allowlist permits the URL.
+// Only http(s) is ever allowed; a nil rule set means no allowlist was configured.
+func (c *ChromeDP) isURLAllowed(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if c.rules == nil {
+		return true
+	}
+	f := &Fetch{rules: c.rules}
+	return f.isURLAllowed(rawURL)
+}
+
+// checkURLAllowed enforces the network allowlist for browser navigation.
+func (c *ChromeDP) checkURLAllowed(rawURL string) error {
+	if c.isURLAllowed(rawURL) {
+		return nil
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("invalid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("URL scheme not allowed: %q", u.Scheme)
+	}
+	return fmt.Errorf("domain not allowed: %s", u.Hostname())
+}
+
+// handlePausedRequest enforces the network allowlist on every intercepted request,
+// whoever initiates it (page JS, executeCDP or navigation).
+func (c *ChromeDP) handlePausedRequest(ctx context.Context, ev *fetch.EventRequestPaused) {
+	execCtx := cdp.WithExecutor(ctx, chromedp.FromContext(ctx).Target)
+	if c.isURLAllowed(ev.Request.URL) {
+		_ = fetch.ContinueRequest(ev.RequestID).Do(execCtx)
+		return
+	}
+	log.Debug().Str("url", ev.Request.URL).Msg("chromedp: blocked request outside extension allowlist")
+	_ = fetch.FailRequest(ev.RequestID, network.ErrorReasonBlockedByClient).Do(execCtx)
+}
+
+// cdpMethodDenylist blocks CDP methods that can navigate away from the checked URL,
+// touch local files or disable request interception.
+var cdpMethodDenylist = []string{
+	"Page.navigate", "Page.reload", "Page.setDocumentContent",
+	"Target.", "Browser.", "Runtime.evaluate", "Runtime.callFunctionOn",
+	"Input.", "DOM.setFileInputFiles", "Fetch.",
 }
 
 // Browser represents a browser instance
@@ -83,9 +144,14 @@ type chromeOptions struct {
 	Headless     bool   // run in headless mode (default: true)
 }
 
-// BindChromeDP binds the ChromeDP utilities to the VM
-func BindChromeDP(vm *goja.Runtime) *ChromeDP {
-	return BindChromeDPWithScheduler(vm, nil)
+// BindChromeDP binds the ChromeDP utilities to the VM.
+// If allowedDomains is provided, browser navigation is restricted to those domains.
+func BindChromeDP(vm *goja.Runtime, allowedDomains ...[]string) *ChromeDP {
+	c := BindChromeDPWithScheduler(vm, nil)
+	if len(allowedDomains) > 0 {
+		c.SetAllowedDomains(allowedDomains[0])
+	}
+	return c
 }
 
 // BindChromeDPWithScheduler binds the ChromeDP utilities to the VM
@@ -234,6 +300,22 @@ func (c *ChromeDP) createBrowser(opts chromeOptions) (*Browser, error) {
 		return nil, fmt.Errorf("failed to start browser: %w", err)
 	}
 
+	// Enforce the network allowlist at the browser level so no code path
+	// (page JS, executeCDP, redirects) can reach a non-allowed host.
+	chromedp.ListenTarget(ctx, func(ev interface{}) {
+		if paused, ok := ev.(*fetch.EventRequestPaused); ok {
+			go c.handlePausedRequest(ctx, paused)
+		}
+	})
+	if err := chromedp.Run(ctx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{
+		{URLPattern: "http://*", RequestStage: fetch.RequestStageRequest},
+		{URLPattern: "https://*", RequestStage: fetch.RequestStageRequest},
+	})); err != nil {
+		cancel()
+		allocCancel()
+		return nil, fmt.Errorf("failed to enable request interception: %w", err)
+	}
+
 	c.browserMu.Lock()
 	c.browsers[browser.id] = browser
 	c.browserMu.Unlock()
@@ -257,6 +339,9 @@ func (b *Browser) Navigate(call goja.FunctionCall) goja.Value {
 	}
 
 	url := call.Argument(0).String()
+	if err := b.chromedp.checkURLAllowed(url); err != nil {
+		PanicThrowErrorString(b.chromedp.vm, err.Error())
+	}
 	promise, resolve, reject := b.chromedp.vm.NewPromise()
 
 	go func() {
@@ -840,6 +925,11 @@ func (b *Browser) ExecuteCDP(call goja.FunctionCall) goja.Value {
 	}
 
 	method := call.Argument(0).String()
+	for _, denied := range cdpMethodDenylist {
+		if strings.HasPrefix(method, denied) {
+			PanicThrowErrorString(b.chromedp.vm, fmt.Sprintf("executeCDP method not allowed: %s", method))
+		}
+	}
 	var params interface{}
 	if len(call.Arguments) > 1 {
 		params = call.Argument(1).Export()
@@ -1118,6 +1208,9 @@ func (c *ChromeDP) Evaluate(call goja.FunctionCall) goja.Value {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 func (c *ChromeDP) scrapeURL(url string, opts chromeOptions) (string, error) {
+	if err := c.checkURLAllowed(url); err != nil {
+		return "", err
+	}
 	// Create context with options
 	allocOpts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", opts.Headless),
@@ -1164,6 +1257,9 @@ func (c *ChromeDP) scrapeURL(url string, opts chromeOptions) (string, error) {
 }
 
 func (c *ChromeDP) screenshotURL(url string, opts chromeOptions) ([]byte, error) {
+	if err := c.checkURLAllowed(url); err != nil {
+		return nil, err
+	}
 	allocOpts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", opts.Headless),
 	)
@@ -1205,6 +1301,9 @@ func (c *ChromeDP) screenshotURL(url string, opts chromeOptions) ([]byte, error)
 }
 
 func (c *ChromeDP) evaluateJS(url string, jsCode string, opts chromeOptions) (interface{}, error) {
+	if err := c.checkURLAllowed(url); err != nil {
+		return nil, err
+	}
 	allocOpts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.Flag("headless", opts.Headless),
 	)

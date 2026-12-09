@@ -26,8 +26,9 @@ func newHandler(repository *Repository) *handler {
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	file, found := h.repository.client.currentFile.Get()
-	if !found || h.repository.client.currentTorrent.IsAbsent() {
+	file, found := h.repository.client.getCurrentFile()
+	torrent, torrentFound := h.repository.client.getCurrentTorrent()
+	if !found || !torrentFound {
 		h.repository.logger.Error().Msg("torrentstream: No torrent to stream")
 		http.Error(w, "No torrent to stream", http.StatusNotFound)
 		return
@@ -57,7 +58,6 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var tr io.ReadSeekCloser
 	useCompletedFile := false
 	downloadDir := h.repository.GetDownloadDir()
-	torrent := h.repository.client.currentTorrent.MustGet()
 	if downloadDir != "" && torrent != nil && file.Length() > 0 {
 		completedPath := filepath.Join(downloadDir, torrent.InfoHash().HexString(), filepath.FromSlash(file.Path()))
 		if info, err := os.Stat(completedPath); err == nil && !info.IsDir() && info.Size() == file.Length() {

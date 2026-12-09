@@ -1,4 +1,5 @@
 import { AL_BaseAnime } from "@/api/generated/types"
+import { withBasePath } from "@/api/client/server-url"
 import { useAnilistListAnime } from "@/api/hooks/anilist.hooks"
 import { useAnilistListManga } from "@/api/hooks/manga.hooks"
 import { useMediaPreviewModal } from "@/app/(main)/_features/media/_containers/media-preview-modal"
@@ -118,7 +119,7 @@ export function SeaCommandSearch() {
                                 className="h-[10rem] w-[10rem] mx-auto flex-none rounded-[--radius-md] object-cover object-center relative overflow-hidden"
                             >
                                 <SeaImage
-                                    src="/luffy-01.png"
+                                    src={withBasePath("/luffy-01.png")}
                                     alt={""}
                                     fill
                                     quality={100}

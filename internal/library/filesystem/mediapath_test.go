@@ -48,10 +48,24 @@ func TestSeparateFilePathS(t *testing.T) {
 	}
 }
 
+// Prefixes must match on a path boundary and must not be mutated (shared by workers).
+func TestSeparateFilePathS_PrefixBoundaryAndNoMutation(t *testing.T) {
+	prefixes := []string{"/media/anime"}
+
+	res := SeparateFilePathS("/media/anime2/Show/ep01.mkv", prefixes)
+
+	assert.Equal(t, "", res.PrefixPath)
+	assert.Equal(t, []string{"media", "anime2", "Show"}, res.Dirnames)
+	assert.Equal(t, []string{"/media/anime"}, prefixes)
+
+	res = SeparateFilePathS("/media/anime/Show/ep01.mkv", []string{"/media/anime/"})
+	assert.Equal(t, "/media/anime/", res.PrefixPath)
+	assert.Equal(t, []string{"Show"}, res.Dirnames)
+}
+
 // Test with symlinks
 func TestGetVideoFilePathsFromDir_WithSymlinks(t *testing.T) {
 	tmpDir := t.TempDir()
-
 	libDir := filepath.Join(tmpDir, "library")
 	externalLibDir := t.TempDir()
 	os.Mkdir(libDir, 0755)

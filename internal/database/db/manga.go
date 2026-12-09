@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"seanime/internal/database/models"
 	"seanime/internal/util/result"
+
+	"gorm.io/gorm"
 )
 
 var mangaMappingCache = result.NewMap[string, *models.MangaMapping]()
@@ -19,7 +21,8 @@ func (db *Database) GetMangaMapping(provider string, mediaId int) (*models.Manga
 	}
 
 	var res models.MangaMapping
-	err := db.gormdb.Where("provider = ? AND media_id = ?", provider, mediaId).First(&res).Error
+	// Last, not First: if duplicate rows exist from older versions, the newest wins
+	err := db.gormdb.Where("provider = ? AND media_id = ?", provider, mediaId).Last(&res).Error
 	if err != nil {
 		return nil, false
 	}
@@ -36,9 +39,20 @@ func (db *Database) InsertMangaMapping(provider string, mediaId int, mangaId str
 		MangaID:  mangaId,
 	}
 
+	// Replace any existing mapping instead of appending a duplicate row
+	err := db.gormdb.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("provider = ? AND media_id = ?", provider, mediaId).Delete(&models.MangaMapping{}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&mapping).Error
+	})
+	if err != nil {
+		return err
+	}
+
 	mangaMappingCache.Set(formatMangaMappingCacheKey(provider, mediaId), &mapping)
 
-	return db.gormdb.Save(&mapping).Error
+	return nil
 }
 
 func (db *Database) DeleteMangaMapping(provider string, mediaId int) error {
@@ -97,6 +111,29 @@ func (db *Database) DeleteMangaChapterContainer(provider string, mediaId int, ch
 
 	mangaChapterContainerCache.Delete(formatMangaChapterContainerCacheKey(provider, mediaId, chapterId))
 	return nil
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+func (db *Database) GetMangaAutoDownloadEntries() ([]*models.MangaAutoDownloadEntry, error) {
+	var entries []*models.MangaAutoDownloadEntry
+	err := db.gormdb.Order("media_id ASC").Find(&entries).Error
+	return entries, err
+}
+
+func (db *Database) AddMangaAutoDownloadEntry(mediaID int) error {
+	entry := &models.MangaAutoDownloadEntry{MediaID: mediaID}
+	return db.gormdb.Where("media_id = ?", mediaID).FirstOrCreate(entry).Error
+}
+
+func (db *Database) DeleteMangaAutoDownloadEntry(mediaID int) error {
+	return db.gormdb.Where("media_id = ?", mediaID).Delete(&models.MangaAutoDownloadEntry{}).Error
+}
+
+func (db *Database) UpdateMangaAutoDownloadBaseline(mediaID int, baseline float64) error {
+	return db.gormdb.Model(&models.MangaAutoDownloadEntry{}).
+		Where("media_id = ?", mediaID).
+		Updates(map[string]interface{}{"baseline_chapter": baseline, "baseline_set": true}).Error
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

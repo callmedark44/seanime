@@ -21,6 +21,7 @@ type (
 		fileCacher                  *filecache.Cacher
 		db                          *db.Database
 		watchHistoryFileCacheBucket *filecache.Bucket
+		mangaHistoryFileCacheBucket *filecache.Bucket
 
 		externalPlayerEpisodeDetails mo.Option[*ExternalPlayerEpisodeDetails]
 
@@ -55,12 +56,14 @@ type (
 // NewManager creates a new Manager, it should be initialized once.
 func NewManager(opts *NewManagerOptions) *Manager {
 	watchHistoryFileCacheBucket := filecache.NewBucket(WatchHistoryBucketName, time.Hour*24*99999)
+	mangaHistoryFileCacheBucket := filecache.NewBucket(MangaHistoryBucketName, time.Hour*24*99999)
 
 	ret := &Manager{
 		fileCacher:                  opts.FileCacher,
 		logger:                      opts.Logger,
 		db:                          opts.Database,
 		watchHistoryFileCacheBucket: &watchHistoryFileCacheBucket,
+		mangaHistoryFileCacheBucket: &mangaHistoryFileCacheBucket,
 		settings: &Settings{
 			WatchContinuityEnabled: false,
 		},

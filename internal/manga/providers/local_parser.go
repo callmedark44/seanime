@@ -66,6 +66,7 @@ var ImageExtensions = map[string]struct{}{
 	".bmp":  {},
 	".tiff": {},
 	".tif":  {},
+	".jxl":  {},
 }
 
 // NewLexer creates a new lexer instance

@@ -3,7 +3,6 @@ package handlers
 import (
 	"bufio"
 	"errors"
-	"fmt"
 	"net/http"
 	"runtime"
 	"seanime/internal/updater"
@@ -97,6 +96,12 @@ type changelogItem struct {
 
 var changelogCache = result.NewCache[string, []*changelogItem]()
 
+// Single cache entry: the changelog is the same regardless of the before/after filters,
+// which are applied per request after parsing.
+const changelogCacheKey = "changelog"
+
+var changelogHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
 // HandleGetChangelog
 //
 //	@summary returns the changelog for versions greater than or equal to the given version.
@@ -107,16 +112,57 @@ func (h *Handler) HandleGetChangelog(c echo.Context) error {
 	before := c.QueryParam("before")
 	after := c.QueryParam("after")
 
-	key := fmt.Sprintf("%s-%s", before, after)
-
-	cached, ok := changelogCache.Get(key)
-	if ok {
-		return h.RespondWithData(c, cached)
+	changelog, ok := changelogCache.Get(changelogCacheKey)
+	if !ok {
+		changelog = h.fetchChangelog()
+		if changelog == nil {
+			return h.RespondWithData(c, []*changelogItem{})
+		}
+		changelogCache.Set(changelogCacheKey, changelog)
 	}
 
-	changelogBody, err := http.Get("https://raw.githubusercontent.com/5rahim/seanime/main/CHANGELOG.md")
+	// e.g. get changelog after 2.7.0
+	if after != "" {
+		changelog = lo.Filter(changelog, func(item *changelogItem, index int) bool {
+			afterVersion, err := semver.NewVersion(after)
+			if err != nil {
+				return false
+			}
+
+			version, err := semver.NewVersion(item.Version)
+			if err != nil {
+				return false
+			}
+
+			return version.GreaterThan(afterVersion)
+		})
+	}
+
+	// e.g. get changelog before 2.7.0
+	if before != "" {
+		changelog = lo.Filter(changelog, func(item *changelogItem, index int) bool {
+			beforeVersion, err := semver.NewVersion(before)
+			if err != nil {
+				return false
+			}
+
+			version, err := semver.NewVersion(item.Version)
+			if err != nil {
+				return false
+			}
+
+			return version.LessThan(beforeVersion)
+		})
+	}
+
+	return h.RespondWithData(c, changelog)
+}
+
+// fetchChangelog downloads and parses the changelog. Returns nil on error.
+func (h *Handler) fetchChangelog() []*changelogItem {
+	changelogBody, err := changelogHTTPClient.Get("https://raw.githubusercontent.com/5rahim/seanime/main/CHANGELOG.md")
 	if err != nil {
-		return h.RespondWithData(c, []*changelogItem{})
+		return nil
 	}
 	defer changelogBody.Body.Close()
 
@@ -158,42 +204,5 @@ func (h *Handler) HandleGetChangelog(c echo.Context) error {
 			Lines:   body,
 		})
 	}
-
-	// e.g. get changelog after 2.7.0
-	if after != "" {
-		changelog = lo.Filter(changelog, func(item *changelogItem, index int) bool {
-			afterVersion, err := semver.NewVersion(after)
-			if err != nil {
-				return false
-			}
-
-			version, err := semver.NewVersion(item.Version)
-			if err != nil {
-				return false
-			}
-
-			return version.GreaterThan(afterVersion)
-		})
-	}
-
-	// e.g. get changelog before 2.7.0
-	if before != "" {
-		changelog = lo.Filter(changelog, func(item *changelogItem, index int) bool {
-			beforeVersion, err := semver.NewVersion(before)
-			if err != nil {
-				return false
-			}
-
-			version, err := semver.NewVersion(item.Version)
-			if err != nil {
-				return false
-			}
-
-			return version.LessThan(beforeVersion)
-		})
-	}
-
-	changelogCache.Set(key, changelog)
-
-	return h.RespondWithData(c, changelog)
+	return changelog
 }

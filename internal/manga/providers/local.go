@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	// "image/jpeg"
+	"cmp"
 	"io"
 	"os"
 	"path/filepath"
@@ -588,8 +589,12 @@ func (p *Local) FindChapterPages(id string) (ret []*hibikemanga.ChapterPage, err
 		return true
 	})
 
-	// Sort pages
+	// Sort pages numerically so unpadded names (2.jpg vs 10.jpg) and mixed
+	// extensions (02.jpg vs 02.jxl) keep the intended order.
 	slices.SortFunc(pages, func(a, b *pageStruct) int {
+		if a.Number != b.Number {
+			return cmp.Compare(a.Number, b.Number)
+		}
 		return strings.Compare(filepath.Base(a.LoadedPage.page.URL), filepath.Base(b.LoadedPage.page.URL))
 	})
 

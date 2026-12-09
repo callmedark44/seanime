@@ -91,6 +91,11 @@ declare global {
                 start: () => Promise<number>;
                 stop: (id: number) => Promise<void>;
             };
+            doubletake?: {
+                status: () => Promise<DoubleTakeStatus>;
+                start: (opts: DoubleTakeStartOptions) => Promise<DoubleTakeStatus>;
+                stop: () => Promise<DoubleTakeStatus>;
+            };
             cast?: {
                 discover: () => Promise<void>;
                 stopDiscovery: () => Promise<void>;
@@ -116,6 +121,23 @@ declare global {
         };
 
         __isElectronDesktop__?: boolean;
+    }
+
+    interface DoubleTakeStartOptions {
+        target?: string;
+        code?: string;
+        windowName?: string;
+        bitrate?: number;
+        fps?: number;
+        binaryPath?: string;
+    }
+
+    interface DoubleTakeStatus {
+        available: boolean;
+        running: boolean;
+        pid?: number;
+        startedAt?: number;
+        error?: string;
     }
 
     interface CastDevice {

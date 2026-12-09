@@ -29,6 +29,7 @@ func (db *Database) GetNextChapterDownloadQueueItem() (*models.ChapterDownloadQu
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			db.Logger.Error().Err(err).Msg("db: Failed to get next chapter download queue item")
+			return nil, err
 		}
 		return nil, nil
 	}
@@ -36,21 +37,16 @@ func (db *Database) GetNextChapterDownloadQueueItem() (*models.ChapterDownloadQu
 	return &res, nil
 }
 
-func (db *Database) DequeueChapterDownloadQueueItem() (*models.ChapterDownloadQueueItem, error) {
-	// Pop the first item from the queue
-	var res models.ChapterDownloadQueueItem
-	err := db.gormdb.Where("status = ?", "downloading").First(&res).Error
-	if err != nil {
-		return nil, err
-	}
-
-	err = db.gormdb.Delete(&res).Error
+func (db *Database) DequeueChapterDownloadQueueItem(provider string, mediaId int, chapterId string) error {
+	err := db.gormdb.
+		Where("provider = ? AND media_id = ? AND chapter_id = ?", provider, mediaId, chapterId).
+		Delete(&models.ChapterDownloadQueueItem{}).Error
 	if err != nil {
 		db.Logger.Error().Err(err).Msg("db: Failed to delete chapter download queue item")
-		return nil, err
+		return err
 	}
 
-	return &res, nil
+	return nil
 }
 
 func (db *Database) InsertChapterDownloadQueueItem(item *models.ChapterDownloadQueueItem) error {

@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld(
                 "cast:mediaStatus",
                 "cast:receiverReady",
                 "cast:error",
+                "doubletake:status",
             ]
             if (validChannels.includes(channel)) {
                 const listener = (_, ...args) => callback(...args)
@@ -127,6 +128,13 @@ contextBridge.exposeInMainWorld(
         powerSaveBlocker: {
             start: () => ipcRenderer.invoke("power-save-blocker:start"),
             stop: (id) => ipcRenderer.invoke("power-save-blocker:stop", id),
+        },
+
+        // Double Take (AirPlay mirroring)
+        doubletake: {
+            status: () => ipcRenderer.invoke("doubletake:status"),
+            start: (opts) => ipcRenderer.invoke("doubletake:start", opts),
+            stop: () => ipcRenderer.invoke("doubletake:stop"),
         },
 
         // Chromecast

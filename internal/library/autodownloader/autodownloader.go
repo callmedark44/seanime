@@ -46,6 +46,7 @@ type (
 		debridClientRepository  *debrid_client.Repository
 		database                *db.Database
 		animeCollection         mo.Option[*anilist.AnimeCollection]
+		animeCollectionMu       sync.RWMutex
 		wsEventManager          events.WSEventManagerInterface
 		settings                *models.AutoDownloaderSettings
 		metadataProviderRef     *util.Ref[metadata_provider.Provider]
@@ -125,21 +126,26 @@ func (ad *AutoDownloader) SetSettings(settings *models.AutoDownloaderSettings) {
 	if ad == nil {
 		return
 	}
+	enabled := settings.Enabled
 	go func() {
 		ad.mu.Lock()
-		defer ad.mu.Unlock()
 		ad.settings = settings
+		ad.mu.Unlock()
+
+		// Send outside the lock: the start() loop may be busy and the channels are small.
 		ad.settingsUpdatedCh <- struct{}{} // Notify that the settings have been updated
-		if ad.settings.Enabled {
+		if enabled {
 			ad.startCh <- false // Start the auto downloader
-		} else if !ad.settings.Enabled {
+		} else {
 			ad.stopCh <- struct{}{} // Stop the auto downloader
 		}
 	}()
 }
 
 func (ad *AutoDownloader) SetAnimeCollection(ac *anilist.AnimeCollection) {
+	ad.animeCollectionMu.Lock()
 	ad.animeCollection = mo.Some(ac)
+	ad.animeCollectionMu.Unlock()
 }
 
 func (ad *AutoDownloader) SetTorrentClientRepository(repo *torrent_client.Repository) {
@@ -234,8 +240,6 @@ func (ad *AutoDownloader) Run(isSimulation bool) {
 		return
 	}
 	go func() {
-		ad.mu.Lock()
-		defer ad.mu.Unlock()
 		ad.startCh <- isSimulation
 		ad.logger.Trace().Msg("autodownloader: Received start signal")
 	}()
@@ -671,7 +675,9 @@ func (ad *AutoDownloader) isEpisodeAlreadyHandled(episode int, absoluteOffset in
 		}
 	}
 
+	ad.animeCollectionMu.RLock()
 	ac, ok := ad.animeCollection.Get()
+	ad.animeCollectionMu.RUnlock()
 	if ok {
 		// Episode has already been watched
 		listEntry, found := ac.GetListEntryFromAnimeId(mediaId)
@@ -1035,6 +1041,17 @@ func (ad *AutoDownloader) retryQueuedDebridItems(isSimulation bool, torrents []*
 		debridItems[normalizeTorrentHash(torrent.Hash)] = torrent
 	}
 
+	// Load existing debrid items once instead of querying per queued item.
+	existingDebridItems, err := ad.database.GetDebridTorrentItems()
+	if err != nil {
+		ad.logger.Error().Err(err).Msg("autodownloader: Failed to get existing debrid items")
+		return
+	}
+	existingDebridItemIds := make(map[string]struct{}, len(existingDebridItems))
+	for _, it := range existingDebridItems {
+		existingDebridItemIds[it.TorrentItemID] = struct{}{}
+	}
+
 	retried := 0
 	for _, item := range items {
 		if item.Downloaded || item.IsDelayed || item.Hash == "" || item.Magnet == "" {
@@ -1047,7 +1064,7 @@ func (ad *AutoDownloader) retryQueuedDebridItems(isSimulation bool, torrents []*
 		}
 
 		if torrent, found := debridItems[normalizeTorrentHash(item.Hash)]; found {
-			if _, err := ad.database.GetDebridTorrentItemByTorrentItemId(torrent.ID); err == nil {
+			if _, ok := existingDebridItemIds[torrent.ID]; ok {
 				continue
 			}
 
@@ -1057,6 +1074,9 @@ func (ad *AutoDownloader) retryQueuedDebridItems(isSimulation bool, torrents []*
 				Provider:      provider.GetSettings().ID,
 				MediaId:       item.MediaID,
 			})
+			if err == nil {
+				existingDebridItemIds[torrent.ID] = struct{}{}
+			}
 		} else {
 			_, err = ad.debridClientRepository.AddAndQueueTorrent(debrid.AddTorrentOptions{
 				MagnetLink:   item.Magnet,
@@ -1781,7 +1801,13 @@ func (ad *AutoDownloader) isSeasonAndEpisodeMatch(
 }
 
 func (ad *AutoDownloader) getRuleListEntry(rule *anime.AutoDownloaderRule) (*anilist.AnimeListEntry, bool) {
-	if rule == nil || rule.MediaId == 0 || ad.animeCollection.IsAbsent() {
+	if rule == nil || rule.MediaId == 0 {
+		return nil, false
+	}
+
+	ad.animeCollectionMu.RLock()
+	defer ad.animeCollectionMu.RUnlock()
+	if ad.animeCollection.IsAbsent() {
 		return nil, false
 	}
 

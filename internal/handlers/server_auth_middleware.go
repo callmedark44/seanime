@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"crypto/subtle"
 	"errors"
 	"net/http"
+	"seanime/internal/util"
 	"strings"
 
 	"github.com/labstack/echo/v4"
@@ -10,11 +12,16 @@ import (
 
 func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
+		req := c.Request()
+		if h.trustedAuthRequest(req) {
+			c.Set("trustedAuth", true)
+			return next(c)
+		}
+
 		if h.App.Config.Server.Password == "" {
 			return next(c)
 		}
 
-		req := c.Request()
 		authKey := authFailureRateLimitKey(req)
 
 		path := req.URL.Path
@@ -49,6 +56,17 @@ func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc
 				return next(c)
 			} else {
 				h.App.Logger.Debug().Err(err).Str("path", path).Msg("server auth: HMAC token validation failed")
+			}
+		}
+
+		// OPDS readers commonly only support HTTP Basic auth
+		if strings.HasPrefix(path, "/api/v1/opds") {
+			if _, password, ok := req.BasicAuth(); ok {
+				hash := util.HashSHA256Hex(password)
+				if subtle.ConstantTimeCompare([]byte(hash), []byte(h.App.ServerPasswordHash)) == 1 {
+					authFailureRateLimits.reset(authKey)
+					return next(c)
+				}
 			}
 		}
 

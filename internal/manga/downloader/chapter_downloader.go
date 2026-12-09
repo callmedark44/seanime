@@ -1,6 +1,7 @@
 package chapter_downloader
 
 import (
+	"archive/zip"
 	"bytes"
 	"fmt"
 	_ "image/gif"
@@ -14,6 +15,7 @@ import (
 	hibikemanga "seanime/internal/extension/hibike/manga"
 	manga_providers "seanime/internal/manga/providers"
 	"seanime/internal/util"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,12 +26,46 @@ import (
 	_ "golang.org/x/image/tiff" // Register Tiff format
 )
 
-// 📁 cache/manga
-// └── 📁 {provider}_{mediaId}_{chapterId}_{chapterNumber}      <- Downloader generates
-//     ├── 📄 registry.json						                <- Contains Registry
-//     ├── 📄 1.jpg
-//     ├── 📄 2.jpg
-//     └── 📄 ...
+// Two layouts exist in the download directory:
+//
+// Legacy (loose panels):
+//
+//	📁 {provider}_{mediaId}_{chapterId}_{chapterNumber}
+//	├── 📄 registry.json
+//	├── 📄 01.jpg
+//	└── 📄 ...
+//
+// Packed (used when manga downloads are stored as CBZ):
+//
+//	📁 {Manga Title}
+//	└── 📄 {chapterNumber}.cbz
+//	    ├── 📄 download.json   <- ChapterArchiveManifest
+//	    ├── 📄 registry.json   <- Registry
+//	    ├── 📄 01.jxl
+//	    └── 📄 ...
+const (
+	// ChapterArchiveExtension is the extension of packed chapter archives.
+	ChapterArchiveExtension = ".cbz"
+	// ChapterArchiveManifestFile stores the chapter identity inside the archive.
+	ChapterArchiveManifestFile = "download.json"
+	// ChapterArchiveRegistryFile stores the page registry inside the archive.
+	ChapterArchiveRegistryFile = "registry.json"
+)
+
+// ChapterArchiveManifest is stored in a packed chapter so it can be matched
+// without relying on the file name.
+type ChapterArchiveManifest struct {
+	DownloadID
+	Title string `json:"title"`
+}
+
+// ChapterArchiveInfo describes a packed chapter archive found on disk.
+type ChapterArchiveInfo struct {
+	// RelPath is relative to the download directory, e.g. "Chainsaw Man/1.cbz".
+	RelPath  string
+	Manifest ChapterArchiveManifest
+}
+
 //
 
 type (
@@ -47,6 +83,9 @@ type (
 		cancelCh            chan struct{}   // Close to cancel the download process
 		runCh               chan *QueueInfo // Receives a signal to download the next item
 		chapterDownloadedCh chan DownloadID // Sends a signal when a chapter has been downloaded
+		running             bool
+		// imageFetcher overrides the image proxy (tests).
+		imageFetcher func(url string, headers map[string]string) ([]byte, error)
 	}
 
 	//+-------------------------------------------------------------------------------------------------------------------+
@@ -79,12 +118,15 @@ type (
 		WSEventManager events.WSEventManagerInterface
 		DownloadDir    string
 		Database       *db.Database
+		// ImageFetcher overrides the image proxy (tests).
+		ImageFetcher func(url string, headers map[string]string) ([]byte, error)
 	}
 
 	DownloadOptions struct {
 		DownloadID
-		Pages    []*hibikemanga.ChapterPage
-		StartNow bool
+		MangaTitle string
+		Pages      []*hibikemanga.ChapterPage
+		StartNow   bool
 	}
 )
 
@@ -95,10 +137,12 @@ func NewDownloader(opts *NewDownloaderOptions) *Downloader {
 		logger:              opts.Logger,
 		wsEventManager:      opts.WSEventManager,
 		downloadDir:         opts.DownloadDir,
+		database:            opts.Database,
 		cancelChannels:      make(map[DownloadID]chan struct{}),
 		runCh:               runCh,
 		queue:               NewQueue(opts.Database, opts.Logger, opts.WSEventManager, runCh),
 		chapterDownloadedCh: make(chan DownloadID, 100),
+		imageFetcher:        opts.ImageFetcher,
 	}
 
 	return d
@@ -138,10 +182,19 @@ func (cd *Downloader) AddToQueue(opts DownloadOptions) error {
 		_ = os.RemoveAll(cd.getChapterDownloadDir(downloadId))
 	}
 
+	// Delete a previously packed archive for the same chapter.
+	for _, archive := range ScanChapterArchives(cd.downloadDir) {
+		if archive.Manifest.Provider == downloadId.Provider &&
+			archive.Manifest.MediaId == downloadId.MediaId &&
+			archive.Manifest.ChapterId == downloadId.ChapterId {
+			_ = os.Remove(filepath.Join(cd.downloadDir, archive.RelPath))
+		}
+	}
+
 	// Start download
 	cd.logger.Debug().Msgf("chapter downloader: Adding chapter to download queue: %s", opts.ChapterId)
 	// Add to queue
-	return cd.queue.Add(downloadId, opts.Pages, opts.StartNow)
+	return cd.queue.Add(downloadId, opts.MangaTitle, opts.Pages, opts.StartNow)
 }
 
 // DeleteChapter deletes a chapter directory from the download directory.
@@ -157,6 +210,16 @@ func (cd *Downloader) DeleteChapter(id DownloadID) error {
 		return fmt.Errorf("invalid chapter download path")
 	}
 	_ = os.RemoveAll(dir)
+
+	// Delete packed archives for the same chapter.
+	for _, archive := range ScanChapterArchives(cd.downloadDir) {
+		if archive.Manifest.Provider == id.Provider &&
+			archive.Manifest.MediaId == id.MediaId &&
+			archive.Manifest.ChapterId == id.ChapterId {
+			_ = os.Remove(filepath.Join(cd.downloadDir, archive.RelPath))
+		}
+	}
+
 	cd.logger.Debug().Msgf("chapter downloader: Removed chapter %s", id.ChapterId)
 	return nil
 }
@@ -166,8 +229,25 @@ func (cd *Downloader) Run() {
 	cd.mu.Lock()
 	defer cd.mu.Unlock()
 
-	cd.logger.Debug().Msg("chapter downloader: Starting queue")
+	cd.ensureRunningLocked()
+}
 
+// EnsureRunning starts the queue if it is not already running.
+func (cd *Downloader) EnsureRunning() {
+	cd.mu.Lock()
+	defer cd.mu.Unlock()
+
+	cd.ensureRunningLocked()
+}
+
+func (cd *Downloader) ensureRunningLocked() {
+	if cd.running {
+		cd.queue.Run()
+		return
+	}
+
+	cd.logger.Debug().Msg("chapter downloader: Starting queue")
+	cd.running = true
 	cd.cancelCh = make(chan struct{})
 
 	cd.queue.Run()
@@ -184,6 +264,7 @@ func (cd *Downloader) Stop() {
 		}
 	}()
 
+	cd.running = false
 	cd.cancelCh = make(chan struct{})
 
 	close(cd.cancelCh) // Cancel download process
@@ -248,6 +329,16 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 
 	cd.logger.Debug().Msgf("chapter downloader: Downloading chapter %s images to %s", queueInfo.ChapterId, destination)
 
+	// Download format options (JXL conversion, CBZ packing).
+	convertToJXL := false
+	packAsCBZ := false
+	if cd.database != nil {
+		if settings, err := cd.database.GetSettings(); err == nil && settings != nil && settings.Manga != nil {
+			convertToJXL = settings.Manga.DownloadAsJXL
+			packAsCBZ = settings.Manga.DownloadAsCBZ
+		}
+	}
+
 	registry := make(Registry)
 
 	// calculateBatchSize calculates the batch size based on the number of URLs.
@@ -280,7 +371,7 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 				//cd.logger.Warn().Msg("chapter downloader: Download goroutine canceled")
 				return
 			default:
-				cd.downloadPage(page, chapterRoot, registry)
+				cd.downloadPage(page, chapterRoot, registry, convertToJXL)
 			}
 		}(page, &registry)
 	}
@@ -288,6 +379,20 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 
 	// Write the registry
 	_ = registry.save(queueInfo, chapterRoot, destination, cd.logger)
+
+	// Pack the chapter into a CBZ archive (panels only, in registry order),
+	// then remove the loose files.
+	if packAsCBZ && queueInfo.Status != QueueStatusErrored {
+		archivePath, packErr := packChapterCBZ(baseRoot, chapterDirName, queueInfo, registry)
+		if packErr != nil {
+			cd.logger.Error().Err(packErr).Msgf("chapter downloader: Failed to pack chapter %s as CBZ", queueInfo.ChapterId)
+		} else {
+			cd.logger.Info().Msgf("chapter downloader: Packed chapter %s into %s", queueInfo.ChapterId, archivePath)
+			if err := baseRoot.RemoveAll(chapterDirName); err != nil {
+				cd.logger.Error().Err(err).Msgf("chapter downloader: Failed to remove unpacked chapter %s", queueInfo.ChapterId)
+			}
+		}
+	}
 
 	cd.queue.HasCompleted(queueInfo)
 
@@ -304,7 +409,7 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 
 // downloadPage downloads a single page from the URL and saves it to the destination directory.
 // It also updates the Registry with the page information.
-func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *os.Root, registry *Registry) {
+func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *os.Root, registry *Registry, convertToJXL bool) {
 
 	defer util.HandlePanicInModuleThen("manga/downloader/downloadImage", func() {
 	})
@@ -313,7 +418,13 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 
 	imgID := fmt.Sprintf("%02d", page.Index+1)
 
-	buf, err := manga_providers.GetImageByProxy(page.URL, page.Headers)
+	var buf []byte
+	var err error
+	if cd.imageFetcher != nil {
+		buf, err = cd.imageFetcher(page.URL, page.Headers)
+	} else {
+		buf, err = manga_providers.GetImageByProxy(page.URL, page.Headers)
+	}
 	if err != nil {
 		cd.logger.Error().Err(err).Msgf("chapter downloader: Failed to get image from URL %s", page.URL)
 		return
@@ -324,6 +435,17 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 	if err != nil {
 		cd.logger.Error().Err(err).Msgf("chapter downloader: Failed to decode image format from URL %s", page.URL)
 		return
+	}
+
+	// Convert the panel to JPEG XL (order is preserved: the registry index and
+	// zero-padded file prefix are unchanged, only the extension differs).
+	if convertToJXL && format != "jxl" {
+		jxlData, jxlWidth, jxlHeight, jxlErr := util.EncodeJXL(bytes.NewReader(buf))
+		if jxlErr != nil {
+			cd.logger.Error().Err(jxlErr).Msgf("chapter downloader: Failed to convert image to JXL from URL %s", page.URL)
+			return
+		}
+		buf, width, height, format = jxlData, jxlWidth, jxlHeight, "jxl"
 	}
 
 	filename := imgID + "." + format
@@ -396,6 +518,123 @@ func (r *Registry) save(queueInfo *QueueInfo, chapterRoot *os.Root, destination 
 	}
 
 	return
+}
+
+// SanitizeChapterFolderName neutralizes characters that are invalid in file
+// names on common platforms. Returns an empty string if nothing usable remains.
+func SanitizeChapterFolderName(name string) string {
+	name = strings.TrimSpace(name)
+	replacer := strings.NewReplacer(
+		"/", "-", "\\", "-", ":", "-", "*", "-", "?", "-",
+		"\"", "'", "<", "-", ">", "-", "|", "-",
+	)
+	name = replacer.Replace(name)
+	name = strings.Map(func(r rune) rune {
+		if r < 32 {
+			return -1
+		}
+		return r
+	}, name)
+	return strings.Trim(name, ". ")
+}
+
+// packChapterCBZ packs the loose chapter directory into
+// <Title>/<chapterNumber>.cbz and returns the archive path relative to the
+// download directory. Panels are written in registry index order.
+func packChapterCBZ(baseRoot *os.Root, chapterDirName string, queueInfo *QueueInfo, registry Registry) (archiveRelPath string, err error) {
+	defer util.HandlePanicInModuleWithError("manga/downloader/packChapterCBZ", &err)
+
+	title := SanitizeChapterFolderName(queueInfo.MangaTitle)
+	if title == "" {
+		title = fmt.Sprintf("manga-%d", queueInfo.MediaId)
+	}
+	if err := baseRoot.MkdirAll(title, os.ModePerm); err != nil {
+		return "", err
+	}
+
+	fileName := SanitizeChapterFolderName(queueInfo.ChapterNumber)
+	if fileName == "" {
+		fileName = "chapter-" + SanitizeChapterFolderName(queueInfo.ChapterId)
+	}
+	if fileName == "" {
+		fileName = "chapter"
+	}
+
+	archiveRelPath = filepath.Join(title, fileName+ChapterArchiveExtension)
+	// Do not clobber a different chapter that happens to have the same number.
+	for i := 2; ; i++ {
+		existing, readErr := readChapterArchiveManifestFromRoot(baseRoot, archiveRelPath)
+		if readErr != nil {
+			break
+		}
+		if existing.ChapterId == queueInfo.ChapterId && existing.Provider == queueInfo.Provider && existing.MediaId == queueInfo.MediaId {
+			break
+		}
+		archiveRelPath = filepath.Join(title, fmt.Sprintf("%s-%d%s", fileName, i, ChapterArchiveExtension))
+	}
+
+	chapterRoot, err := baseRoot.OpenRoot(chapterDirName)
+	if err != nil {
+		return "", err
+	}
+	defer chapterRoot.Close()
+
+	out, err := baseRoot.Create(archiveRelPath)
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+
+	zw := zip.NewWriter(out)
+
+	manifestJSON, err := json.Marshal(ChapterArchiveManifest{DownloadID: queueInfo.DownloadID, Title: queueInfo.MangaTitle})
+	if err != nil {
+		return "", err
+	}
+	manifestEntry, err := zw.Create(ChapterArchiveManifestFile)
+	if err != nil {
+		return "", err
+	}
+	if _, err := manifestEntry.Write(manifestJSON); err != nil {
+		return "", err
+	}
+
+	registryJSON, err := json.Marshal(registry)
+	if err != nil {
+		return "", err
+	}
+	registryEntry, err := zw.Create(ChapterArchiveRegistryFile)
+	if err != nil {
+		return "", err
+	}
+	if _, err := registryEntry.Write(registryJSON); err != nil {
+		return "", err
+	}
+
+	indexes := make([]int, 0, len(registry))
+	for index := range registry {
+		indexes = append(indexes, index)
+	}
+	sort.Ints(indexes)
+
+	for _, index := range indexes {
+		info := registry[index]
+		entry, err := zw.Create(info.Filename)
+		if err != nil {
+			return "", err
+		}
+		panel, err := chapterRoot.Open(info.Filename)
+		if err != nil {
+			return "", err
+		}
+		_, err = io.Copy(entry, panel)
+		panel.Close()
+		if err != nil {
+			return "", err
+		}
+	}
+
+	return archiveRelPath, zw.Close()
 }
 
 func (cd *Downloader) getChapterDownloadDir(downloadId DownloadID) string {

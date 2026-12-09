@@ -66,6 +66,26 @@ func (h *Handler) HandleSaveMediastreamSettings(c echo.Context) error {
 	return h.RespondWithData(c, settings)
 }
 
+// isPathInLibrary reports whether the path resolves inside one of the configured library directories.
+func (h *Handler) isPathInLibrary(rawPath string) bool {
+	resolvedPath, err := filepath.EvalSymlinks(rawPath)
+	if err != nil {
+		return false
+	}
+
+	for _, libraryPath := range h.App.Settings.GetLibrary().GetLibraryPaths() {
+		resolvedLibraryPath, err := filepath.EvalSymlinks(libraryPath)
+		if err != nil {
+			continue
+		}
+		if util.IsFileUnderDir(resolvedPath, resolvedLibraryPath) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // HandleRequestMediastreamMediaContainer
 //
 //	@summary request media stream.
@@ -95,6 +115,10 @@ func (h *Handler) HandleRequestMediastreamMediaContainer(c echo.Context) error {
 
 	if err := h.guardStrictFilesystemPath(c, b.Path); err != nil {
 		return err
+	}
+
+	if !h.isPathInLibrary(b.Path) {
+		return c.NoContent(http.StatusNotFound)
 	}
 
 	if err := h.guardPrivilegedMediastream(c, h.App.SecondarySettings.Mediastream); err != nil {
@@ -148,6 +172,10 @@ func (h *Handler) HandlePreloadMediastreamMediaContainer(c echo.Context) error {
 
 	if err := h.guardStrictFilesystemPath(c, b.Path); err != nil {
 		return err
+	}
+
+	if !h.isPathInLibrary(b.Path) {
+		return c.NoContent(http.StatusNotFound)
 	}
 
 	if err := h.guardPrivilegedMediastream(c, h.App.SecondarySettings.Mediastream); err != nil {

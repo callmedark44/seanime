@@ -31,33 +31,12 @@ export function ExtensionPrompt() {
     const { sendMessage } = useWebsocketSender()
     const [queue, setQueue] = React.useState<ExtensionPromptRequest[]>([])
     const prompt = queue[0]
-    const frameRef = React.useRef<HTMLDivElement>(null)
-    const shakeRef = React.useRef<Animation | null>(null)
-
     const syncPrompt = React.useEffectEvent(() => {
         sendMessage({
             type: WSEvents.EXTENSION_PROMPT_SYNC,
             payload: {},
         })
     })
-
-    function handleShake() {
-        const modal = frameRef.current
-        if (modal) {
-            shakeRef.current?.cancel()
-            shakeRef.current = modal.animate([
-                { transform: "translateX(0) scale(1)" },
-                { transform: "translateX(-16px) scale(0.995)" },
-                { transform: "translateX(12px) scale(0.998)" },
-                { transform: "translateX(-8px) scale(1)" },
-                { transform: "translateX(5px) scale(1)" },
-                { transform: "translateX(0) scale(1)" },
-            ], {
-                duration: 600,
-                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            })
-        }
-    }
 
     useWebsocketMessageListener<ExtensionPromptRequest>({
         type: WSEvents.EXTENSION_PROMPT,
@@ -104,17 +83,15 @@ export function ExtensionPrompt() {
             }}
             hideCloseButton
             onEscapeKeyDown={event => event.preventDefault()}
-            onInteractOutside={event => {
-                event.preventDefault()
-                handleShake()
-            }}
+            // Clicking outside the prompt is the same as denying it.
+            onInteractOutside={() => respond(false)}
             overlayClass="z-[100] bg-gray-950/70"
             contentClass={cn(
                 "extension-prompt-content max-w-[30rem] gap-0 overflow-hidden rounded-2xl p-0 shadow-2xl select-none",
                 "sm:rounded-[2rem]",
             )}
         >
-            <div ref={frameRef} className="grid gap-0 min-w-0">
+            <div className="grid gap-0 min-w-0">
                 <div className="px-8 pb-6 pt-8 min-w-0">
                     <div className="mb-6 flex items-center gap-3 relative w-fit">
                         <div className="grid size-16 place-items-center rounded-xl border bg-gradient-to-br text-white shadow-md">

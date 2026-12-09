@@ -43,7 +43,7 @@ func IsValidVideoExtension(ext string) bool {
 		".vob": {}, ".mts": {}, ".m2ts": {}, ".ts": {}, ".f4v": {}, ".ogm": {}, ".rm": {},
 		".rmvb": {}, ".drc": {}, ".yuv": {}, ".asf": {}, ".amv": {}, ".m2v": {}, ".mpe": {},
 		".mpv": {}, ".mp2": {}, ".svi": {}, ".mxf": {}, ".roq": {}, ".nsv": {}, ".f4p": {},
-		".f4a": {}, ".f4b": {},
+		".f4a": {}, ".f4b": {}, ".strm": {},
 	}
 	ext = strings.ToLower(ext)
 	_, exists := validExtensions[ext]

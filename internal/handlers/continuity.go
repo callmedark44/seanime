@@ -74,3 +74,49 @@ func (h *Handler) HandleGetContinuityWatchHistory(c echo.Context) error {
 	resp := h.App.ContinuityManager.GetWatchHistory()
 	return h.RespondWithData(c, resp)
 }
+
+// HandleUpdateContinuityMangaHistoryItem
+//
+//	@summary Updates a manga resume position.
+//	@desc This endpoint is used to update the manga resume position.
+//	@route /api/v1/continuity/manga [PATCH]
+//	@returns bool
+func (h *Handler) HandleUpdateContinuityMangaHistoryItem(c echo.Context) error {
+	type body struct {
+		Options continuity.UpdateMangaHistoryItemOptions `json:"options"`
+	}
+
+	var b body
+	if err := c.Bind(&b); err != nil {
+		return h.RespondWithError(c, err)
+	}
+
+	if err := h.App.ContinuityManager.UpdateMangaHistoryItem(&b.Options); err != nil {
+		return h.RespondWithError(c, err)
+	}
+
+	return h.RespondWithData(c, true)
+}
+
+// HandleGetContinuityMangaHistoryItem
+//
+//	@summary Returns a manga resume position.
+//	@desc This endpoint is used to retrieve a manga resume position.
+//	@route /api/v1/continuity/manga/{id} [GET]
+//	@param id - int - true - "AniList manga media ID"
+//	@returns continuity.MangaHistoryItemResponse
+func (h *Handler) HandleGetContinuityMangaHistoryItem(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		return h.RespondWithStatusError(c, http.StatusBadRequest, errors.New("invalid media id"))
+	}
+
+	if !h.App.ContinuityManager.GetSettings().WatchContinuityEnabled {
+		return h.RespondWithData(c, &continuity.MangaHistoryItemResponse{
+			Item:  nil,
+			Found: false,
+		})
+	}
+
+	return h.RespondWithData(c, h.App.ContinuityManager.GetMangaHistoryItem(id))
+}

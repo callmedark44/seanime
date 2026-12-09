@@ -1,4 +1,5 @@
 import { SeaImage } from "@/components/shared/sea-image"
+import { withBasePath } from "@/api/client/server-url"
 import { Button } from "@/components/ui/button/button"
 import { cn } from "@/components/ui/core/styling"
 import React from "react"
@@ -27,7 +28,7 @@ export const LuffyError: React.FC<LuffyErrorProps> = (props) => {
                 >
                     <SeaImage
                         data-luffy-error-image
-                        src="/luffy-01.png"
+                        src={withBasePath("/luffy-01.png")}
                         alt={""}
                         fill
                         priority

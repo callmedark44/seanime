@@ -3,6 +3,7 @@ import { AL_BaseAnime, Anime_Episode, Anime_LocalFileType } from "@/api/generate
 import { useUpdateLocalFileData } from "@/api/hooks/localfiles.hooks"
 import { useExternalPlayerLink } from "@/app/(main)/_atoms/playback.atoms"
 import { EpisodeGridItem } from "@/app/(main)/_features/anime/_components/episode-grid-item"
+import { CastDeviceModal, DlnaCastModal } from "@/app/(main)/_features/video-core/video-core-cast"
 import { PluginEpisodeGridItemMenuItems } from "@/app/(main)/_features/plugin/actions/plugin-actions"
 import { useServerHMACAuth } from "@/app/(main)/_hooks/use-server-status"
 import { SeaImage } from "@/components/shared/sea-image"
@@ -13,12 +14,13 @@ import { Modal, ModalProps } from "@/components/ui/modal"
 import { Popover, PopoverProps } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { getImageUrl } from "@/lib/server/assets"
+import { __CAST_ENABLED__, __isElectronDesktop__ } from "@/types/constants"
 import { useWindowSize } from "@uidotdev/usehooks"
 import { atom } from "jotai"
 import { createIsolation } from "jotai-scope"
 import React, { memo } from "react"
 import { AiFillWarning } from "react-icons/ai"
-import { BiDotsHorizontal, BiLockOpenAlt } from "react-icons/bi"
+import { BiCast, BiDotsHorizontal, BiLockOpenAlt } from "react-icons/bi"
 import { LuTvMinimalPlay } from "react-icons/lu"
 import { MdInfo, MdOutlineOndemandVideo, MdOutlineRemoveDone } from "react-icons/md"
 import { RiEdit2Line } from "react-icons/ri"
@@ -49,6 +51,37 @@ export const EpisodeItem = memo(({ episode, media, isWatched, watchedProgress, o
     const { getHMACTokenQueryParam } = useServerHMACAuth()
 
     const { encodePath } = useExternalPlayerLink()
+
+    const [castModal, setCastModal] = React.useState<{ type: "chromecast" | "dlna", info: any } | null>(null)
+
+    async function handleCast(type: "chromecast" | "dlna") {
+        if (!episode.localFile) return
+        const path = episode.localFile.path
+        let endpointPath: string
+        let endpoint: string
+        if (episode._isNakamaEpisode) {
+            endpointPath = "/api/v1/nakama/stream"
+            endpoint = endpointPath + "?type=file&path=" + Buffer.from(path).toString("base64")
+        } else {
+            endpointPath = "/api/v1/mediastream/file"
+            endpoint = endpointPath + "?path=" + encodeFilePath(path)
+        }
+        const tokenQuery = await getHMACTokenQueryParam(endpointPath, "&")
+        const ext = (episode.localFile.name.split(".").pop() || "").toLowerCase()
+        const mimeType = ext === "mp4" ? "video/mp4" : ext === "webm" ? "video/webm" : "video/x-matroska"
+        setCastModal({
+            type,
+            info: {
+                streamUrl: `${getServerBaseUrl()}${endpoint}${tokenQuery}`,
+                mimeType,
+                media: {
+                    title: media.title,
+                    coverImage: media.coverImage,
+                },
+                episode: { displayTitle: episode.displayTitle },
+            },
+        })
+    }
 
     function encodeFilePath(filePath: string) {
         if (encodePath) {
@@ -85,7 +118,7 @@ export const EpisodeItem = memo(({ episode, media, isWatched, watchedProgress, o
                         icon={episode.localFile?.locked ? <VscVerified /> : <BiLockOpenAlt />}
                         intent={episode.localFile?.locked ? "success-basic" : "warning-basic"}
                         size="md"
-                        className="hover:opacity-60"
+                        className="hover:opacity-60 transition-opacity lg:opacity-0 lg:group-hover/episode-list-item:opacity-100"
                         loading={isPending}
                         onClick={() => {
                             if (episode.localFile) {
@@ -102,6 +135,7 @@ export const EpisodeItem = memo(({ episode, media, isWatched, watchedProgress, o
                                 icon={<BiDotsHorizontal />}
                                 intent="gray-basic"
                                 size="xs"
+                                className="opacity-0 group-hover/episode-list-item:opacity-100 focus:opacity-100 transition-opacity"
                             />
                         }
                     >
@@ -133,6 +167,21 @@ export const EpisodeItem = memo(({ episode, media, isWatched, watchedProgress, o
                             Play externally
                         </DropdownMenuItem>}
 
+                        {__CAST_ENABLED__ && !!episode.localFile && <>
+                            {__isElectronDesktop__ && !!window.electron?.cast && <DropdownMenuItem
+                                onClick={() => handleCast("chromecast")}
+                            >
+                                <BiCast />
+                                Cast to Chromecast
+                            </DropdownMenuItem>}
+                            <DropdownMenuItem
+                                onClick={() => handleCast("dlna")}
+                            >
+                                <BiCast />
+                                Cast to DLNA device
+                            </DropdownMenuItem>
+                        </>}
+
 
                         {!episode._isNakamaEpisode && <>
                             <PluginEpisodeGridItemMenuItems isDropdownMenu={false} type="library" episode={episode} />
@@ -156,12 +205,30 @@ export const EpisodeItem = memo(({ episode, media, isWatched, watchedProgress, o
                     </DropdownMenu>
 
                     {(!!episode.episodeMetadata && (episode.type === "main" || episode.type === "special")) && !!episode.episodeMetadata?.anidbId &&
-                        <EpisodeItemInfoModalButton episode={episode} />}
+                        <div className="transition-opacity lg:opacity-0 lg:group-hover/episode-list-item:opacity-100">
+                            <EpisodeItemInfoModalButton episode={episode} />
+                        </div>}
                 </>}
             />
             <MetadataModal
                 episode={episode}
             />
+
+            {castModal?.type === "chromecast" && <CastDeviceModal
+                open
+                onOpenChange={() => setCastModal(null)}
+                playbackInfo={castModal.info}
+                onDoubleTakeStarted={() => {
+                    setCastModal(null)
+                    handleClick()
+                }}
+            />}
+
+            {castModal?.type === "dlna" && <DlnaCastModal
+                open
+                onOpenChange={() => setCastModal(null)}
+                playbackInfo={castModal.info}
+            />}
         </EpisodeItemIsolation.Provider>
     )
 

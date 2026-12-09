@@ -1,9 +1,18 @@
 import { getServerBaseUrl } from "@/api/client/server-url"
+import {
+    useConnectDLNADevice,
+    useControlDLNADevice,
+    useDisconnectDLNADevice,
+    useGetDLNADevices,
+    useGetDLNAStatus,
+    useLoadMediaOnDLNADevice,
+} from "@/api/hooks/dlna.hooks"
 import { useWebsocketMessageListener } from "@/app/(main)/_hooks/handle-websockets"
 import { Button, IconButton } from "@/components/ui/button"
 import { cn } from "@/components/ui/core/styling"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { Modal } from "@/components/ui/modal"
+import { TextInput } from "@/components/ui/text-input"
 import { logger } from "@/lib/helpers/debug"
 import { WSEvents } from "@/lib/server/ws-events"
 import { __CAST_ENABLED__, __isElectronDesktop__ } from "@/types/constants"
@@ -151,25 +160,39 @@ export function useCastSubtitleRelay() {
     })
 }
 
+export function getCastableStreamUrl(playbackInfo: any): string {
+    const streamUrl = playbackInfo?.streamUrl || ""
+    if (!streamUrl) return ""
+    if (streamUrl.includes("{{SERVER_URL}}")) {
+        return streamUrl.replace("{{SERVER_URL}}", getServerBaseUrl())
+    }
+    if (streamUrl.startsWith("/")) {
+        return getServerBaseUrl() + streamUrl
+    }
+    return streamUrl
+}
+
+export function getCastableTitle(playbackInfo: any): string {
+    return playbackInfo?.media?.title?.english
+        || playbackInfo?.media?.title?.romaji
+        || playbackInfo?.media?.title?.userPreferred
+        || "Unknown"
+}
+
 // Load the current playback onto the Chromecast
 export async function castCurrentMedia(playbackInfo: any) {
     if (!window.electron?.cast || !playbackInfo) return
 
     const serverBaseUrl = getServerBaseUrl()
-    const serverPort = parseInt(serverBaseUrl.split(":").pop() || "43211", 10)
+    const serverPort = Number(new URL(serverBaseUrl).port) || 43211
 
     // Build the stream URL
-    let streamUrl = playbackInfo.streamUrl || ""
-    if (streamUrl.includes("{{SERVER_URL}}")) {
-        streamUrl = streamUrl.replace("{{SERVER_URL}}", serverBaseUrl)
-    }
+    const streamUrl = getCastableStreamUrl(playbackInfo)
 
     await window.electron.cast.loadMedia({
         streamUrl,
         contentType: playbackInfo.mimeType || "video/mp4",
-        title: playbackInfo.media?.title?.english
-            || playbackInfo.media?.title?.romaji
-            || "Unknown",
+        title: getCastableTitle(playbackInfo),
         subtitle: playbackInfo.episode?.displayTitle || "",
         imageUrl: playbackInfo.media?.coverImage?.large || "",
         serverPort,
@@ -201,8 +224,8 @@ export async function castCurrentMedia(playbackInfo: any) {
     }
 }
 
-// Only visible in Electron when cast dev flag is on
-export function VideoCoreCastButton() {
+// Only visible in Electron when casting is enabled
+export function VideoCoreCastButton({ playbackInfo }: { playbackInfo?: any }) {
     const [modalOpen, setModalOpen] = useState(false)
     const isCasting = useAtomValue(vc_isCasting)
 
@@ -217,12 +240,130 @@ export function VideoCoreCastButton() {
                 onClick={() => setModalOpen(true)}
                 title={isCasting ? "Casting" : "Cast to device"}
             />
-            <CastDeviceModal open={modalOpen} onOpenChange={setModalOpen} />
+            <CastDeviceModal open={modalOpen} onOpenChange={setModalOpen} playbackInfo={playbackInfo} />
         </>
     )
 }
 
-function CastDeviceModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function VideoCoreDlnaCastButton({ playbackInfo }: { playbackInfo?: any }) {
+    const [modalOpen, setModalOpen] = useState(false)
+    if (!__CAST_ENABLED__) return null
+
+    return (
+        <>
+            <IconButton
+                intent="gray-basic"
+                size="sm"
+                icon={<BiCast className="text-lg" />}
+                onClick={() => setModalOpen(true)}
+                title="Cast to DLNA device"
+            />
+            <DlnaCastModal open={modalOpen} onOpenChange={setModalOpen} playbackInfo={playbackInfo} />
+        </>
+    )
+}
+
+export function DlnaCastModal({ open, onOpenChange, playbackInfo }: { open: boolean; onOpenChange: (open: boolean) => void; playbackInfo?: any }) {
+    const { data: devices, refetch: refetchDevices, isFetching } = useGetDLNADevices(open)
+    const { data: status, refetch: refetchStatus } = useGetDLNAStatus(open)
+    const { mutate: connect, isPending: connecting } = useConnectDLNADevice()
+    const { mutate: disconnect } = useDisconnectDLNADevice()
+    const { mutate: loadMedia } = useLoadMediaOnDLNADevice()
+    const { mutate: control } = useControlDLNADevice()
+    const mediaUrl = getCastableStreamUrl(playbackInfo)
+
+    useEffect(() => {
+        if (open) {
+            refetchDevices()
+            refetchStatus()
+        }
+    }, [open])
+
+    const handleConnect = (deviceId: string) => {
+        connect({ deviceId }, {
+            onSuccess: async () => {
+                await refetchStatus()
+                if (mediaUrl) loadMedia({ mediaUrl, title: getCastableTitle(playbackInfo), mimeType: playbackInfo?.mimeType || "video/mp4" })
+                onOpenChange(false)
+            },
+        })
+    }
+
+    return (
+        <Modal open={open} onOpenChange={onOpenChange} title="Cast to DLNA Device" contentClass="max-w-md">
+            <div className="space-y-4">
+                {status?.connected && status.device && (
+                    <div className="flex items-center justify-between p-3 bg-gray-900 rounded-md border border-brand-700">
+                        <div>
+                            <p className="text-sm font-medium text-brand-300">Connected to</p>
+                            <p className="text-base font-semibold">{status.device.name}</p>
+                            {status.state && <p className="text-xs text-[--muted]">{status.state}</p>}
+                        </div>
+                        <Button intent="alert-subtle" size="sm" onClick={() => disconnect()}>
+                            Disconnect
+                        </Button>
+                    </div>
+                )}
+
+                {status?.connected && (
+                    <div className="flex flex-wrap gap-2">
+                        <Button intent="gray-subtle" size="sm" onClick={() => control({ action: "play", value: 0 })}>Play</Button>
+                        <Button intent="gray-subtle" size="sm" onClick={() => control({ action: "pause", value: 0 })}>Pause</Button>
+                        <Button intent="gray-subtle" size="sm" onClick={() => control({ action: "stop", value: 0 })}>Stop</Button>
+                        <Button intent="gray-subtle" size="sm" onClick={() => control({ action: "volume", value: 50 })}>Volume 50%</Button>
+                    </div>
+                )}
+
+                {isFetching && (
+                    <div className="flex items-center gap-2 text-sm text-[--muted]">
+                        <LoadingSpinner />
+                        <span>Searching for DLNA devices...</span>
+                    </div>
+                )}
+
+                {!isFetching && (!devices || devices.length === 0) && (
+                    <div className="text-center py-6">
+                        <p className="text-sm text-[--muted]">No DLNA devices found</p>
+                        <Button intent="gray-subtle" size="sm" className="mt-2" onClick={() => refetchDevices()}>
+                            Scan again
+                        </Button>
+                    </div>
+                )}
+
+                {!!devices?.length && (
+                    <div className="space-y-2">
+                        {devices.map(device => (
+                            <button
+                                key={device.id}
+                                className={cn(
+                                    "w-full flex items-center gap-3 p-3 rounded-md transition-colors",
+                                    "hover:bg-gray-800 text-left",
+                                    status?.device?.id === device.id && "bg-gray-800 border border-brand-700",
+                                )}
+                                onClick={() => handleConnect(device.id)}
+                                disabled={connecting || status?.device?.id === device.id}
+                            >
+                                <BiCast className="text-xl text-gray-400" />
+                                <div>
+                                    <p className="text-sm font-medium">{device.name}</p>
+                                    <p className="text-xs text-[--muted]">{device.location}</p>
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </Modal>
+    )
+}
+
+export function CastDeviceModal({ open, onOpenChange, playbackInfo, onDoubleTakeStarted }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    playbackInfo?: any;
+    // Called when screen mirroring starts, so the caller can start the episode locally.
+    onDoubleTakeStarted?: () => void;
+}) {
     const { devices, isDiscovering, discover, connect, disconnect, isCasting, session } = useCastManager()
 
     useEffect(() => {
@@ -274,7 +415,10 @@ function CastDeviceModal({ open, onOpenChange }: { open: boolean; onOpenChange: 
                                 )}
                                 onClick={() => {
                                     if (session.device?.id === device.id) return
-                                    connect(device.id).then(() => onOpenChange(false))
+                                    connect(device.id).then(async () => {
+                                        if (playbackInfo) await castCurrentMedia(playbackInfo)
+                                        onOpenChange(false)
+                                    })
                                 }}
                                 disabled={session.device?.id === device.id}
                             >
@@ -293,8 +437,87 @@ function CastDeviceModal({ open, onOpenChange }: { open: boolean; onOpenChange: 
                         Scan again
                     </Button>
                 )}
+
+                <DoubleTakeSection onStarted={onDoubleTakeStarted} />
             </div>
         </Modal>
+    )
+}
+
+function DoubleTakeSection({ onStarted }: { onStarted?: () => void }) {
+    const [status, setStatus] = React.useState<DoubleTakeStatus | null>(null)
+    const [target, setTarget] = React.useState("")
+    const [code, setCode] = React.useState("")
+    const [windowName, setWindowName] = React.useState("")
+
+    React.useEffect(() => {
+        if (!window.electron?.doubletake) return
+        window.electron.doubletake.status().then(setStatus)
+        const unsubscribe = window.electron.on("doubletake:status", (next: DoubleTakeStatus) => setStatus(next))
+        return () => unsubscribe?.()
+    }, [])
+
+    if (!window.electron?.doubletake) return null
+
+    const start = async () => {
+        const next = await window.electron?.doubletake?.start({
+            target: target || undefined,
+            code: code || undefined,
+            windowName: windowName || undefined,
+        })
+        if (next) setStatus(next)
+        // Mirroring the Seanime window is only useful once something is playing.
+        if (next?.running) {
+            if (onStarted) {
+                onStarted()
+            } else {
+                document.querySelector<HTMLVideoElement>("video")?.play().catch(() => undefined)
+            }
+        }
+    }
+
+    const stop = async () => {
+        const next = await window.electron?.doubletake?.stop()
+        if (next) setStatus(next)
+    }
+
+    return (
+        <div className="space-y-3 border-t pt-4" data-cast-doubletake-section>
+            <div className="flex items-center justify-between">
+                <div>
+                    <p className="text-sm font-semibold">Double Take (AirPlay)</p>
+                    <p className="text-xs text-[--muted]">
+                        {status?.running ? `Mirroring${status.pid ? ` (pid ${status.pid})` : ""}` : status?.available ? "Ready" : "Not found"}
+                    </p>
+                </div>
+                {status?.running
+                    ? <Button intent="alert-subtle" size="sm" onClick={stop}>Stop</Button>
+                    : <Button intent="primary-subtle" size="sm" onClick={start} disabled={!status?.available}>Start</Button>}
+            </div>
+
+            {status?.error && <p className="text-xs text-red-400">{status.error}</p>}
+
+            <div className="grid gap-2">
+                <TextInput
+                    label="Receiver IP"
+                    placeholder="Leave empty to discover"
+                    value={target}
+                    onValueChange={setTarget}
+                />
+                <TextInput
+                    label="Pairing PIN / password"
+                    type="password"
+                    value={code}
+                    onValueChange={setCode}
+                />
+                <TextInput
+                    label="Window name"
+                    placeholder="Leave empty to mirror the whole screen"
+                    value={windowName}
+                    onValueChange={setWindowName}
+                />
+            </div>
+        </div>
     )
 }
 

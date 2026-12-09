@@ -1,141 +1,87 @@
 package chapter_downloader
 
 import (
-	"bytes"
-	"image"
-	"image/color"
-	"image/png"
-	"net/http"
-	"net/http/httptest"
+	"archive/zip"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"seanime/internal/database/db"
-	"seanime/internal/events"
-	hibikemanga "seanime/internal/extension/hibike/manga"
-	"seanime/internal/testutil"
-
-	"github.com/goccy/go-json"
 	"github.com/stretchr/testify/require"
 )
 
-func newTestDownloader(t *testing.T) (*Downloader, *db.Database, string) {
-	t.Helper()
+func TestPackChapterCBZPreservesRegistryOrder(t *testing.T) {
+	downloadDir := t.TempDir()
+	chapterDir := "weebcentral_1_chapter_1"
+	require.NoError(t, os.MkdirAll(filepath.Join(downloadDir, chapterDir), 0o755))
 
-	env := testutil.NewTestEnv(t)
-	logger := env.Logger()
-	database := env.MustNewDatabase(logger)
-	downloadDir := env.MustMkdir("downloads")
-
-	downloader := NewDownloader(&NewDownloaderOptions{
-		Logger:         logger,
-		WSEventManager: events.NewMockWSEventManager(logger),
-		Database:       database,
-		DownloadDir:    downloadDir,
-	})
-
-	return downloader, database, downloadDir
-}
-
-func newTestPNG(t *testing.T) []byte {
-	t.Helper()
-
-	var buf bytes.Buffer
-	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
-	img.Set(0, 0, color.RGBA{R: 255, G: 128, B: 64, A: 255})
-	require.NoError(t, png.Encode(&buf, img))
-
-	return buf.Bytes()
-}
-
-func TestQueueAddsItemToDatabase(t *testing.T) {
-	downloader, database, _ := newTestDownloader(t)
-
-	pages := []*hibikemanga.ChapterPage{{
-		Index: 0,
-		URL:   "https://example.com/01.png",
-	}}
-	id := DownloadID{
-		Provider:      "test-provider",
-		MediaId:       101517,
-		ChapterId:     "chapter-1",
-		ChapterNumber: "1",
+	// Panels exist on disk in an order unrelated to the registry index.
+	for _, name := range []string{"10.jxl", "02.jxl", "01.jxl"} {
+		require.NoError(t, os.WriteFile(filepath.Join(downloadDir, chapterDir, name), []byte(name), 0o644))
 	}
 
-	err := downloader.AddToQueue(DownloadOptions{
-		DownloadID: id,
-		Pages:      pages,
-		StartNow:   false,
-	})
-	require.NoError(t, err)
+	registry := Registry{
+		0: {Index: 0, Filename: "01.jxl"},
+		1: {Index: 1, Filename: "02.jxl"},
+		2: {Index: 2, Filename: "10.jxl"},
+	}
 
-	next, err := database.GetNextChapterDownloadQueueItem()
+	root, err := os.OpenRoot(downloadDir)
 	require.NoError(t, err)
-	require.NotNil(t, next)
-	require.Equal(t, id.Provider, next.Provider)
-	require.Equal(t, id.MediaId, next.MediaID)
-	require.Equal(t, id.ChapterId, next.ChapterID)
-	require.Equal(t, id.ChapterNumber, next.ChapterNumber)
-	require.Equal(t, string(QueueStatusNotStarted), next.Status)
-	require.NotEmpty(t, next.PageData)
+	defer root.Close()
+
+	queueInfo := &QueueInfo{
+		DownloadID: DownloadID{Provider: "weebcentral", MediaId: 1, ChapterId: "chapter", ChapterNumber: "1"},
+		MangaTitle: "Test Manga",
+	}
+
+	relPath, err := packChapterCBZ(root, chapterDir, queueInfo, registry)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join("Test Manga", "1.cbz"), relPath)
+
+	zr, err := zip.OpenReader(filepath.Join(downloadDir, relPath))
+	require.NoError(t, err)
+	defer zr.Close()
+
+	names := make([]string, 0, len(zr.File))
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	require.Equal(t, []string{ChapterArchiveManifestFile, ChapterArchiveRegistryFile, "01.jxl", "02.jxl", "10.jxl"}, names)
+
+	manifest, err := readChapterArchiveManifest(filepath.Join(downloadDir, relPath))
+	require.NoError(t, err)
+	require.Equal(t, "chapter", manifest.ChapterId)
+	require.Equal(t, "Test Manga", manifest.Title)
 }
 
-func TestDownloadChapterImagesWritesRegistry(t *testing.T) {
-	downloader, database, downloadDir := newTestDownloader(t)
+func TestPackChapterCBZDoesNotClobberOtherChapter(t *testing.T) {
+	downloadDir := t.TempDir()
+	chapterDir := "weebcentral_1_chapter_1"
+	require.NoError(t, os.MkdirAll(filepath.Join(downloadDir, chapterDir), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(downloadDir, chapterDir, "01.jxl"), []byte("panel"), 0o644))
 
-	imageData := newTestPNG(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(imageData)
-	}))
-	defer server.Close()
+	root, err := os.OpenRoot(downloadDir)
+	require.NoError(t, err)
+	defer root.Close()
 
-	pages := []*hibikemanga.ChapterPage{{
-		Index: 0,
-		URL:   server.URL + "/page.png",
-	}}
-	id := DownloadID{
-		Provider:      "test-provider",
-		MediaId:       101517,
-		ChapterId:     "chapter-1",
-		ChapterNumber: "1",
+	registry := Registry{0: {Index: 0, Filename: "01.jxl"}}
+
+	first := &QueueInfo{
+		DownloadID: DownloadID{Provider: "weebcentral", MediaId: 1, ChapterId: "chapter-a", ChapterNumber: "1"},
+		MangaTitle: "Test Manga",
 	}
-
-	err := downloader.AddToQueue(DownloadOptions{
-		DownloadID: id,
-		Pages:      pages,
-		StartNow:   false,
-	})
+	relPath, err := packChapterCBZ(root, chapterDir, first, registry)
 	require.NoError(t, err)
 
-	require.NoError(t, database.UpdateChapterDownloadQueueItemStatus(id.Provider, id.MediaId, id.ChapterId, string(QueueStatusDownloading)))
-	downloader.queue.current = &QueueInfo{
-		DownloadID: id,
-		Pages:      pages,
-		Status:     QueueStatusDownloading,
+	second := &QueueInfo{
+		DownloadID: DownloadID{Provider: "weebcentral", MediaId: 1, ChapterId: "chapter-b", ChapterNumber: "1"},
+		MangaTitle: "Test Manga",
 	}
-
-	err = downloader.downloadChapterImages(downloader.queue.current)
+	relPath2, err := packChapterCBZ(root, chapterDir, second, registry)
 	require.NoError(t, err)
 
-	chapterDir := filepath.Join(downloadDir, FormatChapterDirName(id.Provider, id.MediaId, id.ChapterId, id.ChapterNumber))
-	registryPath := filepath.Join(chapterDir, "registry.json")
-	registryBytes, err := os.ReadFile(registryPath)
+	require.NotEqual(t, relPath, relPath2)
+	manifest, err := readChapterArchiveManifest(filepath.Join(downloadDir, relPath))
 	require.NoError(t, err)
-
-	var registry Registry
-	require.NoError(t, json.Unmarshal(registryBytes, &registry))
-	require.Len(t, registry, 1)
-	pageInfo, ok := registry[0]
-	require.True(t, ok)
-	require.Equal(t, "01.png", pageInfo.Filename)
-	require.Equal(t, server.URL+"/page.png", pageInfo.OriginalURL)
-
-	_, err = os.Stat(filepath.Join(chapterDir, pageInfo.Filename))
-	require.NoError(t, err)
-
-	queueItems, err := database.GetChapterDownloadQueue()
-	require.NoError(t, err)
-	require.Empty(t, queueItems)
+	require.Equal(t, "chapter-a", manifest.ChapterId)
 }

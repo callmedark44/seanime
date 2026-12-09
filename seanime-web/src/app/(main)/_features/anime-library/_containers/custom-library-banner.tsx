@@ -1,4 +1,5 @@
 import { TRANSPARENT_SIDEBAR_BANNER_IMG_STYLE } from "@/app/(main)/_features/custom-ui/styles"
+import { withBasePath } from "@/api/client/server-url"
 import { cn } from "@/components/ui/core/styling"
 import { getAssetUrl } from "@/lib/server/assets"
 import { ThemeLibraryScreenBannerType, useThemeSettings } from "@/lib/theme/theme-hooks"
@@ -92,7 +93,7 @@ export function CustomLibraryBanner(props: CustomLibraryBannerProps) {
                             "scroll-locked-offset",
                         )}
                         style={{
-                            backgroundImage: `url(${HIDE_IMAGES ? "/no-cover.png" : image})`,
+                            backgroundImage: `url(${HIDE_IMAGES ? withBasePath("/no-cover.png") : image})`,
                             backgroundPosition: ts.libraryScreenCustomBannerPosition || "50% 50%",
                             opacity: (ts.libraryScreenCustomBannerOpacity || 100) / 100,
                             backgroundRepeat: "no-repeat",

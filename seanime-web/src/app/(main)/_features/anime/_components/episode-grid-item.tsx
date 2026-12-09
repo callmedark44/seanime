@@ -227,7 +227,7 @@ export const EpisodeGridItem = React.memo((props: EpisodeGridItemProps & React.C
                             )}
                         >
                             {title?.replaceAll("`", "'")}</span>{(!!episodeTitle && !!length) &&
-                        <span className="ml-4">{length}m</span>}
+                        <span className="ml-4 transition-opacity lg:opacity-0 lg:group-hover/episode-list-item:opacity-100">{length}m</span>}
                     </p>
 
                     {!!episodeTitle && episodeTitle !== title &&
@@ -242,7 +242,8 @@ export const EpisodeGridItem = React.memo((props: EpisodeGridItemProps & React.C
                     {!!description && !ts.hideEpisodeCardDescription &&
                         <p
                             data-episode-grid-item-episode-description className={cn(
-                            "text-sm text-[--muted] line-clamp-2",
+                            "text-sm text-[--muted] line-clamp-2 transition-opacity",
+                            "lg:opacity-0 lg:group-hover/episode-list-item:opacity-100",
                             spoiler.blurDescription && "blur-sm",
                         )}
                         >{description.replaceAll("`",
@@ -250,7 +251,8 @@ export const EpisodeGridItem = React.memo((props: EpisodeGridItemProps & React.C
                     {!!fileName && !ts.hideDownloadedEpisodeCardFilename &&
                         <p
                             data-episode-grid-item-filename className={cn(
-                            "text-xs tracking-wider opacity-75 line-clamp-1 mt-1",
+                            "text-xs tracking-wider opacity-75 line-clamp-1 mt-1 transition-opacity",
+                            "lg:opacity-0 lg:group-hover/episode-list-item:opacity-100",
                             spoiler.hideFileName && "invisible",
                         )}
                         >{fileName}</p>}

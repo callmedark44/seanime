@@ -1,3 +1,4 @@
+import { withBasePath } from "@/api/client/server-url"
 import { useGetSettings } from "@/api/hooks/settings.hooks"
 import { useGetStatus } from "@/api/hooks/status.hooks"
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
@@ -38,7 +39,7 @@ export function SimpleAuthWrapper({ children }: SimpleAuthWrapperProps) {
         if (serverStatus) {
             if (serverStatus.serverHasPassword && !password) {
                 setRedirecting(true)
-                window.location.href = "/public/auth"
+                window.location.href = withBasePath("/public/auth")
             }
         }
     }, [serverStatus, password])

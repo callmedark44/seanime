@@ -186,6 +186,32 @@ func TestPlaybackManagerUnitAutoPlayNextEpisodeBranches(t *testing.T) {
 		require.True(t, h.playbackManager.nextEpisodeLocalFile.IsAbsent())
 	})
 
+	t.Run("stream playback uses the registered next-stream callback", func(t *testing.T) {
+		h := newPlaybackManagerTestWrapper(t)
+		h.playbackManager.settings.AutoPlayNextEpisode = true
+		h.playbackManager.currentPlaybackType = StreamPlayback
+		called := 0
+		h.playbackManager.RegisterNextStreamPlay(func() error {
+			called++
+			return nil
+		})
+
+		require.NoError(t, h.playbackManager.AutoPlayNextEpisode())
+		require.Equal(t, 1, called)
+	})
+
+	t.Run("stream play errors get wrapped", func(t *testing.T) {
+		h := newPlaybackManagerTestWrapper(t)
+		h.playbackManager.settings.AutoPlayNextEpisode = true
+		h.playbackManager.currentPlaybackType = StreamPlayback
+		h.playbackManager.RegisterNextStreamPlay(func() error {
+			return errors.New("host unavailable")
+		})
+
+		err := h.playbackManager.AutoPlayNextEpisode()
+		require.EqualError(t, err, "failed to auto play next episode: host unavailable")
+	})
+
 	t.Run("play errors get wrapped", func(t *testing.T) {
 		// once autoplay is enabled and a next file exists, play-next failures should bubble up with context.
 		h := newPlaybackManagerTestWrapper(t)
@@ -208,6 +234,14 @@ func TestPlaybackManagerUnitStartPlayingAndStreamingValidation(t *testing.T) {
 
 		err := h.playbackManager.StartPlayingUsingMediaPlayer(&StartPlayingOptions{Payload: "/Anime/Frieren/1.mkv"})
 		require.EqualError(t, err, "collection failed")
+	})
+
+	t.Run("local playback rejects option-like payloads", func(t *testing.T) {
+		// a payload starting with "-" would be parsed as a media player option.
+		h := newPlaybackManagerTestWrapper(t)
+
+		err := h.playbackManager.StartPlayingUsingMediaPlayer(&StartPlayingOptions{Payload: "--script=/tmp/evil.lua"})
+		require.EqualError(t, err, `invalid media path: "--script=/tmp/evil.lua"`)
 	})
 
 	t.Run("stream playback blocks offline mode", func(t *testing.T) {

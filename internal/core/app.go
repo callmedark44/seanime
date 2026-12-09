@@ -168,6 +168,7 @@ type (
 		user                 *user.User
 		previousVersion      string
 		moduleMu             sync.Mutex
+		anilistRefreshMu     sync.Mutex
 		ServerReady          bool
 		isOfflineRef         *util.Ref[bool]
 		ServerPasswordHash   string

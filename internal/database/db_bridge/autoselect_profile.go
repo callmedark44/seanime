@@ -8,6 +8,7 @@ import (
 
 	"github.com/goccy/go-json"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func FindAutoSelectProfile(db *db.Database) (*anime.AutoSelectProfile, bool) {
@@ -15,13 +16,36 @@ func FindAutoSelectProfile(db *db.Database) (*anime.AutoSelectProfile, bool) {
 	return profile, err == nil && profile.DbID != 0
 }
 
-// GetAutoSelectProfile returns the single autoselect profile if it exists
+func FindAutoSelectProfileForMedia(db *db.Database, mediaID int) (*anime.AutoSelectProfile, bool) {
+	profile, err := GetAutoSelectProfileForMedia(db, mediaID)
+	return profile, err == nil && profile.DbID != 0
+}
+
+// GetAutoSelectProfile returns the global autoselect profile if it exists
 func GetAutoSelectProfile(db *db.Database) (*anime.AutoSelectProfile, error) {
+	return getAutoSelectProfile(db, 0)
+}
+
+// GetAutoSelectProfileForMedia returns the per-anime profile, or the global profile if none exists
+func GetAutoSelectProfileForMedia(db *db.Database, mediaID int) (*anime.AutoSelectProfile, error) {
+	if mediaID > 0 {
+		profile, err := getAutoSelectProfile(db, mediaID)
+		if err != nil {
+			return nil, err
+		}
+		if profile.DbID != 0 {
+			return profile, nil
+		}
+	}
+	return GetAutoSelectProfile(db)
+}
+
+func getAutoSelectProfile(db *db.Database, mediaID int) (*anime.AutoSelectProfile, error) {
 	var res models.AutoSelectProfile
-	err := db.Gorm().First(&res).Error
+	err := db.Gorm().Where("media_id = ?", mediaID).First(&res).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &anime.AutoSelectProfile{}, nil
+			return &anime.AutoSelectProfile{MediaID: mediaID}, nil
 		}
 		return nil, err
 	}
@@ -32,12 +56,13 @@ func GetAutoSelectProfile(db *db.Database) (*anime.AutoSelectProfile, error) {
 		return nil, err
 	}
 	profile.DbID = res.ID
+	profile.MediaID = res.MediaID
 
 	return &profile, nil
 }
 
-// SaveAutoSelectProfile saves or updates the autoselect profile
-// Since there's only one profile at all time, this will create or update it
+// SaveAutoSelectProfile saves or updates the autoselect profile for its MediaID.
+// MediaID 0 is the global profile.
 func SaveAutoSelectProfile(db *db.Database, profile *anime.AutoSelectProfile) error {
 	// Marshal the data
 	bytes, err := json.Marshal(profile)
@@ -45,26 +70,37 @@ func SaveAutoSelectProfile(db *db.Database, profile *anime.AutoSelectProfile) er
 		return err
 	}
 
-	// Check if a profile already exists
-	var existing models.AutoSelectProfile
-	err = db.Gorm().First(&existing).Error
+	if db.UniqueIndexesReady() {
+		return db.Gorm().Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "media_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
+		}).Create(&models.AutoSelectProfile{
+			MediaID: profile.MediaID,
+			Value:   bytes,
+		}).Error
+	}
 
+	// Pre-migration fallback (no unique index yet)
+	var existing models.AutoSelectProfile
+	err = db.Gorm().Where("media_id = ?", profile.MediaID).First(&existing).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		// Create new profile
 		return db.Gorm().Create(&models.AutoSelectProfile{
-			Value: bytes,
+			MediaID: profile.MediaID,
+			Value:   bytes,
 		}).Error
 	} else if err != nil {
 		return err
 	}
-
-	// Update existing profile
 	return db.Gorm().Model(&models.AutoSelectProfile{}).
 		Where("id = ?", existing.ID).
 		Update("value", bytes).Error
 }
 
-// DeleteAutoSelectProfile deletes the autoselect profile
-func DeleteAutoSelectProfile(db *db.Database) error {
+// DeleteAutoSelectProfile deletes the autoselect profile.
+// If mediaID is provided, only that profile is deleted. Otherwise all profiles are deleted.
+func DeleteAutoSelectProfile(db *db.Database, mediaID ...int) error {
+	if len(mediaID) > 0 {
+		return db.Gorm().Where("media_id = ?", mediaID[0]).Delete(&models.AutoSelectProfile{}).Error
+	}
 	return db.Gorm().Where("1 = 1").Delete(&models.AutoSelectProfile{}).Error
 }

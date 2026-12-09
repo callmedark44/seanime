@@ -1,3 +1,4 @@
+import { getAppPathname } from "@/api/client/server-url"
 import { ElectronManager } from "@/app/(main)/_electron/electron-manager"
 import { ElectronWindowTitleBar } from "@/app/(main)/_electron/electron-window-title-bar"
 import { websocketConnectedAtom } from "@/app/websocket-provider.tsx"
@@ -8,7 +9,7 @@ import { ImSpinner2 } from "react-icons/im"
 
 export default function Template({ children }: { children: React.ReactNode }) {
     const [isConnected] = useAtom(websocketConnectedAtom)
-    const pathname = typeof window !== "undefined" ? window.location.pathname : "/"
+    const pathname = typeof window !== "undefined" ? getAppPathname() : "/"
     const showSpinner = pathname !== "/issue-report" && pathname !== "/scan-log-viewer" && pathname !== "/public/auth"
 
     return (

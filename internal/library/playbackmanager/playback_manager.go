@@ -16,6 +16,7 @@ import (
 	"seanime/internal/platforms/platform"
 	"seanime/internal/util"
 	"seanime/internal/util/result"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -70,6 +71,9 @@ type (
 
 		autoPlayMu           sync.Mutex
 		nextEpisodeLocalFile mo.Option[*anime.LocalFile] // The next episode's local file (for local file playback)
+		nextStreamMu         sync.Mutex
+		nextStreamPlayID     string
+		nextStreamPlay       func() error // The next stream episode (for stream playback)
 
 		// currentMediaListEntry for Local file playback & stream playback
 		// For Local file playback, it MUST be set
@@ -310,6 +314,12 @@ func (pm *PlaybackManager) StartPlayingUsingMediaPlayer(opts *StartPlayingOption
 		return nil
 	}
 
+	// The payload is passed to media players as a positional argument; a leading "-"
+	// would be parsed as a player option (e.g. mpv --script=).
+	if strings.HasPrefix(opts.Payload, "-") {
+		return fmt.Errorf("invalid media path: %q", opts.Payload)
+	}
+
 	if err := pm.checkOrLoadAnimeCollection(); err != nil {
 		return err
 	}
@@ -511,8 +521,10 @@ func (pm *PlaybackManager) PlayNextEpisode() (err error) {
 		pm.MediaPlayerRepository.StartTracking()
 
 	case StreamPlayback:
-		// TODO: Implement it for torrentstream
-		// Check if torrent stream etc...
+		err = pm.playNextStream()
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -546,6 +558,18 @@ func (pm *PlaybackManager) AutoPlayNextEpisode() error {
 	pm.Logger.Trace().Msg("playback manager: Auto play request received")
 
 	if !pm.settings.AutoPlayNextEpisode {
+		return nil
+	}
+
+	if pm.currentPlaybackType == StreamPlayback {
+		if !pm.hasNextStreamPlay() {
+			pm.Logger.Warn().Msg("playback manager: No next stream episode to play")
+			return nil
+		}
+		if err := pm.PlayNextEpisode(); err != nil {
+			pm.Logger.Error().Err(err).Msg("playback manager: Failed to auto play next stream episode")
+			return fmt.Errorf("failed to auto play next episode: %w", err)
+		}
 		return nil
 	}
 
@@ -668,6 +692,42 @@ func (pm *PlaybackManager) RegisterMediaPlayerCallback(callback func(event Playb
 	}(playbackSubscriber)
 
 	return cancel
+}
+
+// RegisterNextStreamPlay registers how to play the next episode of the current stream.
+// It returns a cancel function that only clears the callback it registered.
+func (pm *PlaybackManager) RegisterNextStreamPlay(callback func() error) (cancel func()) {
+	id := uuid.NewString()
+	pm.nextStreamMu.Lock()
+	pm.nextStreamPlayID = id
+	pm.nextStreamPlay = callback
+	pm.nextStreamMu.Unlock()
+
+	return func() {
+		pm.nextStreamMu.Lock()
+		defer pm.nextStreamMu.Unlock()
+		if pm.nextStreamPlayID != id {
+			return
+		}
+		pm.nextStreamPlayID = ""
+		pm.nextStreamPlay = nil
+	}
+}
+
+func (pm *PlaybackManager) hasNextStreamPlay() bool {
+	pm.nextStreamMu.Lock()
+	defer pm.nextStreamMu.Unlock()
+	return pm.nextStreamPlay != nil
+}
+
+func (pm *PlaybackManager) playNextStream() error {
+	pm.nextStreamMu.Lock()
+	callback := pm.nextStreamPlay
+	pm.nextStreamMu.Unlock()
+	if callback == nil {
+		return errors.New("could not play next episode")
+	}
+	return callback()
 }
 
 func (pm *PlaybackManager) UnsubscribeFromPlaybackStatus(id string) {

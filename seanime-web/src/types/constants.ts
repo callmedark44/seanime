@@ -9,5 +9,5 @@ export const __clientPlatform__ = __isElectronDesktop__
             : ""
 export const HIDE_IMAGES = false
 
-export const __CAST_ENABLED__ = false
+export const __CAST_ENABLED__ = true
 

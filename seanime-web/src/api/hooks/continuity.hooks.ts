@@ -1,7 +1,17 @@
 import { useServerMutation, useServerQuery } from "@/api/client/requests"
-import { GetContinuityWatchHistoryItem_Variables, UpdateContinuityWatchHistoryItem_Variables } from "@/api/generated/endpoint.types"
+import {
+    GetContinuityMangaHistoryItem_Variables,
+    GetContinuityWatchHistoryItem_Variables,
+    UpdateContinuityMangaHistoryItem_Variables,
+    UpdateContinuityWatchHistoryItem_Variables,
+} from "@/api/generated/endpoint.types"
 import { API_ENDPOINTS } from "@/api/generated/endpoints"
-import { Continuity_WatchHistory, Continuity_WatchHistoryItemResponse, Nullish } from "@/api/generated/types"
+import {
+    Continuity_MangaHistoryItemResponse,
+    Continuity_WatchHistory,
+    Continuity_WatchHistoryItemResponse,
+    Nullish,
+} from "@/api/generated/types"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { logger } from "@/lib/helpers/debug"
 import { useQueryClient } from "@tanstack/react-query"
@@ -45,6 +55,30 @@ export function useGetContinuityWatchHistoryItem(mediaId: Nullish<number | strin
         ),
         method: API_ENDPOINTS.CONTINUITY.GetContinuityWatchHistoryItem.methods[0],
         queryKey: [API_ENDPOINTS.CONTINUITY.GetContinuityWatchHistoryItem.key, parsedMediaId],
+        enabled,
+    })
+}
+
+export function useUpdateContinuityMangaHistoryItem() {
+    return useServerMutation<boolean, UpdateContinuityMangaHistoryItem_Variables>({
+        endpoint: API_ENDPOINTS.CONTINUITY.UpdateContinuityMangaHistoryItem.endpoint,
+        method: API_ENDPOINTS.CONTINUITY.UpdateContinuityMangaHistoryItem.methods[0],
+        mutationKey: [API_ENDPOINTS.CONTINUITY.UpdateContinuityMangaHistoryItem.key],
+    })
+}
+
+export function useGetContinuityMangaHistoryItem(mediaId: Nullish<number | string>) {
+    const serverStatus = useServerStatus()
+    const parsedMediaId = parseContinuityMediaId(mediaId)
+    const enabled = !!serverStatus?.settings?.library?.enableWatchContinuity && parsedMediaId !== null
+
+    return useServerQuery<Continuity_MangaHistoryItemResponse, GetContinuityMangaHistoryItem_Variables>({
+        endpoint: API_ENDPOINTS.CONTINUITY.GetContinuityMangaHistoryItem.endpoint.replace(
+            "{id}",
+            parsedMediaId !== null ? String(parsedMediaId) : "",
+        ),
+        method: API_ENDPOINTS.CONTINUITY.GetContinuityMangaHistoryItem.methods[0],
+        queryKey: [API_ENDPOINTS.CONTINUITY.GetContinuityMangaHistoryItem.key, parsedMediaId],
         enabled,
     })
 }

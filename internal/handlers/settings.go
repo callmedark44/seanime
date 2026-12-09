@@ -11,7 +11,6 @@ import (
 	"seanime/internal/util"
 	"seanime/internal/util/netproxy"
 	"strings"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/samber/lo"
@@ -107,27 +106,27 @@ func (h *Handler) HandleGettingStarted(c echo.Context) error {
 
 	b.Library.IncludeOnlineStreamingInLibrary = b.Library.EnableOnlinestream
 
-	settings, err := h.App.Database.UpsertSettings(&models.Settings{
-		BaseModel: models.BaseModel{
-			ID:        1,
-			UpdatedAt: time.Now(),
-		},
-		Library:       &b.Library,
-		MediaPlayer:   &b.MediaPlayer,
-		Torrent:       &b.Torrent,
-		Anilist:       &b.Anilist,
-		Discord:       &b.Discord,
-		Manga:         &b.Manga,
-		Notifications: &b.Notifications,
-		Nakama:        &b.Nakama,
-		App:           &b.App,
-		AutoDownloader: &models.AutoDownloaderSettings{
-			Provider:              b.Library.TorrentProvider,
-			Interval:              20,
-			Enabled:               false,
-			DownloadAutomatically: true,
-			EnableEnhancedQueries: true,
-		},
+	settings, err := h.App.Database.UpdateSettings(func(s *models.Settings) error {
+		s.Library = &b.Library
+		s.MediaPlayer = &b.MediaPlayer
+		s.Torrent = &b.Torrent
+		s.Anilist = &b.Anilist
+		s.Discord = &b.Discord
+		s.Manga = &b.Manga
+		s.Notifications = &b.Notifications
+		s.Nakama = &b.Nakama
+		s.App = &b.App
+		// Only initialize the auto-downloader on a fresh install; never reset a configured one
+		if s.AutoDownloader == nil {
+			s.AutoDownloader = &models.AutoDownloaderSettings{
+				Provider:              b.Library.TorrentProvider,
+				Interval:              20,
+				Enabled:               false,
+				DownloadAutomatically: true,
+				EnableEnhancedQueries: true,
+			}
+		}
+		return nil
 	})
 
 	if err != nil {
@@ -294,21 +293,18 @@ func (h *Handler) HandleSaveSettings(c echo.Context) error {
 		autoDownloaderSettings.Enabled = false
 	}
 
-	settings, err := h.App.Database.UpsertSettings(&models.Settings{
-		BaseModel: models.BaseModel{
-			ID:        1,
-			UpdatedAt: time.Now(),
-		},
-		Library:        &b.Library,
-		MediaPlayer:    &b.MediaPlayer,
-		Torrent:        &b.Torrent,
-		Anilist:        &b.Anilist,
-		Manga:          &b.Manga,
-		Discord:        &b.Discord,
-		Notifications:  &b.Notifications,
-		Nakama:         &b.Nakama,
-		App:            &b.App,
-		AutoDownloader: &autoDownloaderSettings,
+	settings, err := h.App.Database.UpdateSettings(func(s *models.Settings) error {
+		s.Library = &b.Library
+		s.MediaPlayer = &b.MediaPlayer
+		s.Torrent = &b.Torrent
+		s.Anilist = &b.Anilist
+		s.Manga = &b.Manga
+		s.Discord = &b.Discord
+		s.Notifications = &b.Notifications
+		s.Nakama = &b.Nakama
+		s.App = &b.App
+		s.AutoDownloader = &autoDownloaderSettings
+		return nil
 	})
 
 	if err != nil {

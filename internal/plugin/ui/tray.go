@@ -174,6 +174,7 @@ func (t *TrayManager) jsNewTray(call goja.FunctionCall) goja.Value {
 	_ = trayObj.Set("css", t.componentManager.jsCSS)
 	_ = trayObj.Set("tooltip", t.componentManager.jsTooltip)
 	_ = trayObj.Set("modal", t.componentManager.jsModal)
+	_ = trayObj.Set("offcanvas", t.componentManager.jsOffcanvas)
 	_ = trayObj.Set("dropdownMenu", t.componentManager.jsDropdownMenu)
 	_ = trayObj.Set("dropdownMenuItem", t.componentManager.jsDropdownMenuItem)
 	_ = trayObj.Set("dropdownMenuSeparator", t.componentManager.jsDropdownMenuSeparator)

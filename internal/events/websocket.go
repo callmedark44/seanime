@@ -80,6 +80,7 @@ type (
 		ID       string
 		Platform string
 		Conn     *websocket.Conn
+		writeMu  sync.Mutex
 	}
 
 	WSEvent struct {
@@ -123,8 +124,12 @@ func (m *WSEventManager) ExitIfNoConnsAsDesktopSidecar() {
 		exitTimeout := 10 * time.Second
 
 		for range ticker.C {
+			m.mu.Lock()
+			noConns := len(m.Conns) == 0 && m.hasHadConnection
+			m.mu.Unlock()
+
 			// Check WebSocket connection status
-			if len(m.Conns) == 0 && m.hasHadConnection {
+			if noConns {
 				// If not connected and first detection of connection loss
 				if connectionLostTime.IsZero() {
 					m.Logger.Warn().Msg("ws: No connection detected. Starting countdown...")
@@ -150,6 +155,9 @@ func (m *WSEventManager) AddConn(id string, conn *websocket.Conn, platform ...st
 		clientPlatform = platform[0]
 	}
 
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	m.hasHadConnection = true
 	m.Conns = append(m.Conns, &WSConn{
 		ID:       id,
@@ -159,6 +167,9 @@ func (m *WSEventManager) AddConn(id string, conn *websocket.Conn, platform ...st
 }
 
 func (m *WSEventManager) RemoveConn(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	for i, conn := range m.Conns {
 		if conn.ID == id {
 			m.Conns = append(m.Conns[:i], m.Conns[i+1:]...)
@@ -167,47 +178,55 @@ func (m *WSEventManager) RemoveConn(id string) {
 	}
 }
 
-// SendEvent sends a websocket event to the client.
-func (m *WSEventManager) SendEvent(t string, payload interface{}) {
+// connsSnapshot returns a copy of the connection list so writes happen outside the lock.
+func (m *WSEventManager) connsSnapshot() []*WSConn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// If there's no connection, do nothing
-	//if m.Conn == nil {
-	//	return
-	//}
+	conns := make([]*WSConn, len(m.Conns))
+	copy(conns, m.Conns)
+	return conns
+}
+
+// writeJSON serializes writes per connection and bounds a stalled socket.
+func (c *WSConn) writeJSON(v interface{}) error {
+	if c == nil || c.Conn == nil {
+		return nil
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return c.Conn.WriteJSON(v)
+}
+
+func (c *WSConn) writeMessage(messageType int, data []byte) error {
+	if c == nil || c.Conn == nil {
+		return nil
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return c.Conn.WriteMessage(messageType, data)
+}
+
+// SendEvent sends a websocket event to the client.
+func (m *WSEventManager) SendEvent(t string, payload interface{}) {
+	conns := m.connsSnapshot()
 
 	if t != PlaybackManagerProgressPlaybackState && payload == nil {
 		m.Logger.Trace().Str("type", t).Msg("ws: Sending message")
 	}
 
-	for _, conn := range m.Conns {
-		err := conn.Conn.WriteJSON(WSEvent{
+	for _, conn := range conns {
+		_ = conn.writeJSON(WSEvent{
 			Type:    t,
 			Payload: payload,
 		})
-		if err != nil {
-			// Note: NaN error coming from [progress_tracking.go]
-			//m.Logger.Err(err).Msg("ws: Failed to send message")
-		}
-		//m.Logger.Trace().Str("type", t).Msg("ws: Sent message")
 	}
-
-	//err := m.Conn.WriteJSON(WSEvent{
-	//	Type:    t,
-	//	Payload: payload,
-	//})
-	//if err != nil {
-	//	m.Logger.Err(err).Msg("ws: Failed to send message")
-	//}
-	//m.Logger.Trace().Str("type", t).Msg("ws: Sent message")
 }
 
 // SendEventTo sends a websocket event to the specified client.
 func (m *WSEventManager) SendEventTo(clientId string, t string, payload interface{}, noLog ...bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	for _, conn := range m.Conns {
+	for _, conn := range m.connsSnapshot() {
 		if conn.ID == clientId {
 			if t != "pong" {
 				if len(noLog) == 0 || !noLog[0] {
@@ -218,7 +237,7 @@ func (m *WSEventManager) SendEventTo(clientId string, t string, payload interfac
 					m.Logger.Trace().Str("to", clientId).Str("type", t).Str("payload", truncated).Msg("ws: Sending message")
 				}
 			}
-			_ = conn.Conn.WriteJSON(WSEvent{
+			_ = conn.writeJSON(WSEvent{
 				Type:    t,
 				Payload: payload,
 			})
@@ -227,12 +246,9 @@ func (m *WSEventManager) SendEventTo(clientId string, t string, payload interfac
 }
 
 func (m *WSEventManager) SendStringTo(clientId string, s string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	for _, conn := range m.Conns {
+	for _, conn := range m.connsSnapshot() {
 		if conn.ID == clientId {
-			_ = conn.Conn.WriteMessage(websocket.TextMessage, []byte(s))
+			_ = conn.writeMessage(websocket.TextMessage, []byte(s))
 		}
 	}
 }

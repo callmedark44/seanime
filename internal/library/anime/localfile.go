@@ -120,9 +120,10 @@ func NewLocalFileParsedData(original string, elements *habari.Metadata) *LocalFi
 	}
 
 	if len(elements.EpisodeNumber) > 0 {
-		if len(elements.EpisodeNumber) == 1 {
-			i.Episode = elements.EpisodeNumber[0]
-		} else {
+		// Use the first episode of a range so batch releases (01-13) are not
+		// treated as having no episode number.
+		i.Episode = elements.EpisodeNumber[0]
+		if len(elements.EpisodeNumber) > 1 {
 			i.EpisodeRange = elements.EpisodeNumber
 		}
 	}

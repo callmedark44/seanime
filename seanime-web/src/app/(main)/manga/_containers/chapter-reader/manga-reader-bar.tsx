@@ -12,6 +12,8 @@ import {
     MANGA_READING_MODE_OPTIONS,
 } from "@/app/(main)/manga/_containers/chapter-reader/chapter-reader-settings"
 import { __manga_selectedChapterAtom, MangaReader_SelectedChapter, useHandleChapterPageStatus } from "@/app/(main)/manga/_lib/handle-chapter-reader"
+import { useMangaReaderUtils } from "@/app/(main)/manga/_lib/handle-manga-utils"
+import { copyMangaPage, getMangaPageFilename, saveMangaPage } from "@/app/(main)/manga/_lib/manga-page-actions"
 import {
     __manga_currentPageIndexAtom,
     __manga_currentPaginationMapIndexAtom,
@@ -36,7 +38,8 @@ import { useSetAtom } from "jotai"
 import { useAtom, useAtomValue } from "jotai/react"
 import React from "react"
 import { BiX } from "react-icons/bi"
-import { LuChevronLeft, LuChevronRight } from "react-icons/lu"
+import { LuChevronLeft, LuChevronRight, LuCopy, LuDownload } from "react-icons/lu"
+import { toast } from "sonner"
 
 type MangaReaderBarProps = {
     children?: React.ReactNode
@@ -186,6 +189,34 @@ export function MangaReaderBar(props: MangaReaderBarProps) {
     }, [readingMode, paginationMap])
 
     const { allPagesLoaded } = useHandleChapterPageStatus(pageContainer)
+    const { getChapterPageUrl, isReady } = useMangaReaderUtils()
+
+    const currentPage = pageContainer?.pages?.[currentPageIndex]
+    const currentPageUrl = React.useMemo(() => {
+        if (!currentPage || !isReady) return undefined
+        return getChapterPageUrl(currentPage.url, pageContainer?.isDownloaded, currentPage.headers)
+    }, [currentPage, getChapterPageUrl, isReady, pageContainer?.isDownloaded])
+
+    const handleCopyPage = React.useCallback(async () => {
+        if (!currentPageUrl) return
+        try {
+            await copyMangaPage(currentPageUrl)
+            toast.success("Page copied to clipboard")
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Failed to copy page")
+        }
+    }, [currentPageUrl])
+
+    const handleSavePage = React.useCallback(async () => {
+        if (!currentPageUrl) return
+        try {
+            const filename = getMangaPageFilename(entry?.media?.title?.userPreferred, selectedChapter?.chapterNumber, currentPageIndex)
+            await saveMangaPage(currentPageUrl, filename)
+            toast.success("Page saved")
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Failed to save page")
+        }
+    }, [currentPageIndex, currentPageUrl, entry?.media?.title?.userPreferred, selectedChapter?.chapterNumber])
 
     if (!entry) return null
 
@@ -331,6 +362,29 @@ export function MangaReaderBar(props: MangaReaderBarProps) {
                         </Popover>
                     </div>
 
+
+                    {pageContainer && <div data-manga-reader-bar-page-actions className="flex items-center gap-1">
+                        <IconButton
+                            data-manga-reader-bar-copy-page
+                            icon={<LuCopy />}
+                            rounded
+                            intent="gray-outline"
+                            size="xs"
+                            onClick={handleCopyPage}
+                            disabled={!currentPageUrl}
+                            title="Copy page image"
+                        />
+                        <IconButton
+                            data-manga-reader-bar-save-page
+                            icon={<LuDownload />}
+                            rounded
+                            intent="gray-outline"
+                            size="xs"
+                            onClick={handleSavePage}
+                            disabled={!currentPageUrl}
+                            title="Save page image"
+                        />
+                    </div>}
 
                     <ChapterReaderSettings mediaId={entry.mediaId} />
 

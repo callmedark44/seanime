@@ -79,6 +79,7 @@ export default defineConfig({
         },
     },
     output: {
+        assetPrefix: "auto",
         cleanDistPath: true,
         sourceMap: !!process.env.RSDOCTOR,
         distPath: {

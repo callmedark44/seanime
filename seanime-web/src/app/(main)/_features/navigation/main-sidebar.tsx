@@ -1,4 +1,5 @@
 import { useRefreshAnimeCollection } from "@/api/hooks/anilist.hooks"
+import { withBasePath } from "@/api/client/server-url"
 import { useLogout } from "@/api/hooks/auth.hooks"
 import { useGetExtensionUpdateData as useGetExtensionUpdateData, usePluginWithIssuesCount } from "@/api/hooks/extensions.hooks"
 import { isLoginModalOpenAtom } from "@/app/(main)/_atoms/server-status.atoms"
@@ -410,7 +411,7 @@ function SidebarNavigation({ isCollapsed, containerRef }: { isCollapsed: boolean
                 )}
             >
                 <img
-                    src="/seanime-logo.png"
+                    src={withBasePath("/seanime-logo.png")}
                     alt="logo"
                     className="w-15 h-10 transition-all duration-300"
                 />

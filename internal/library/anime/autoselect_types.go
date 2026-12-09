@@ -7,6 +7,7 @@ type (
 
 	AutoSelectProfile struct {
 		DbID          uint     `json:"dbId"`
+		MediaID       int      `json:"mediaId"`
 		Providers     []string `json:"providers"`     // Ordered list of preferred providers (max 3)
 		ReleaseGroups []string `json:"releaseGroups"` // Preferred groups (e.g., ["SubsPlease", "Erai-raws"])
 		Resolutions   []string `json:"resolutions"`   // Preferred resolutions (e.g., ["1080p", "720p"])

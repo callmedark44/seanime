@@ -83,6 +83,34 @@ export function MangaSettings(props: MangaSettingsProps) {
                     label="Automatically update progress"
                     help="If enabled, your progress will be automatically updated when you reach the end of a chapter."
                 />
+                <Field.Switch
+                    side="right"
+                    name="mangaAutoDownloadEnabled"
+                    label="Automatically download new chapters"
+                    help="Download new chapters for monitored manga. This is independent from anime auto-download."
+                />
+                <Field.Number
+                    name="mangaAutoDownloadInterval"
+                    label="Auto-download check interval (minutes)"
+                    help="How often Seanime checks monitored manga for new chapters."
+                    min={5}
+                    formatOptions={{ useGrouping: false }}
+                />
+            </SettingsCard>
+
+            <SettingsCard title="Downloaded Chapters" description="How downloaded chapters are stored on disk.">
+                <Field.Switch
+                    side="right"
+                    name="mangaDownloadAsJXL"
+                    label="Convert panels to JPEG XL"
+                    help="Downloaded pages are converted to JPEG XL before saving to save disk space. Page order is preserved."
+                />
+                <Field.Switch
+                    side="right"
+                    name="mangaDownloadAsCBZ"
+                    label="Pack chapters as CBZ"
+                    help="Downloaded chapters are packed into CBZ archives inside a folder named after the manga. The chapter reader reads them transparently."
+                />
             </SettingsCard>
 
             <SettingsCard title="Provider">

@@ -54,6 +54,10 @@ func TestDownloaderStartResumesPendingQueue(t *testing.T) {
 		DownloadDir:    env.MustMkdir("downloads"),
 		Repository:     repository,
 		IsOfflineRef:   util.NewRef(false),
+		// The image proxy blocks private addresses, so serve the test image directly.
+		ImageFetcher: func(url string, headers map[string]string) ([]byte, error) {
+			return buf.Bytes(), nil
+		},
 	})
 
 	downloader.Start()

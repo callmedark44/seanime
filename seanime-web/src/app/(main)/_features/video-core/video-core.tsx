@@ -44,7 +44,7 @@ import { vc_lastKnownProgress } from "@/app/(main)/_features/video-core/video-co
 import { vc_skipChapter } from "@/app/(main)/_features/video-core/video-core-atoms"
 import { VideoCoreAudioManager } from "@/app/(main)/_features/video-core/video-core-audio"
 import { VideoCoreAudioMenu } from "@/app/(main)/_features/video-core/video-core-audio-menu"
-import { CastPlaybackControls, useCastSubtitleRelay, vc_isCasting, VideoCoreCastButton } from "@/app/(main)/_features/video-core/video-core-cast"
+import { CastPlaybackControls, useCastSubtitleRelay, vc_isCasting, VideoCoreCastButton, VideoCoreDlnaCastButton } from "@/app/(main)/_features/video-core/video-core-cast"
 import {
     VideoCoreControlBar,
     VideoCoreFullscreenButton,
@@ -550,7 +550,8 @@ const PlayerContent = React.memo<PlayerContentProps>(({
                             />
                             <VideoCoreSubtitleMenu inline={inline} onPreferenceChange={onSubtitlePreferenceChange} />
                             <VideoCoreAudioMenu />
-                            <VideoCoreCastButton />
+                                <VideoCoreCastButton playbackInfo={state.playbackInfo} />
+                            <VideoCoreDlnaCastButton playbackInfo={state.playbackInfo} />
                             <VideoCorePipButton />
                             <VideoCoreFullscreenButton />
                         </VideoCoreControlBar> : <VideoCoreMobileControlBar
@@ -567,7 +568,8 @@ const PlayerContent = React.memo<PlayerContentProps>(({
                                 />
                                 <VideoCoreSubtitleMenu inline={inline} onPreferenceChange={onSubtitlePreferenceChange} />
                                 <VideoCoreAudioMenu />
-                                <VideoCoreCastButton />
+                                <VideoCoreCastButton playbackInfo={state.playbackInfo} />
+                                <VideoCoreDlnaCastButton playbackInfo={state.playbackInfo} />
                                 <VideoCorePipButton />
                                 <VideoCoreVolumeButton />
                             </>}

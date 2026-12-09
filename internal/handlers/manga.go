@@ -8,6 +8,7 @@ import (
 	"seanime/internal/extension"
 	"seanime/internal/manga"
 	manga_providers "seanime/internal/manga/providers"
+	"seanime/internal/util"
 	"seanime/internal/util/result"
 	"strconv"
 	"strings"
@@ -782,10 +783,22 @@ func (h *Handler) HandleGetLocalMangaPage(c echo.Context) error {
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}
+	defer reader.Close()
 
 	headers := c.Response().Header()
 	headers.Set("Access-Control-Allow-Origin", "*")
 	headers.Set("Cross-Origin-Resource-Policy", "cross-origin")
+
+	if util.IsJXLPath(path) {
+		if util.AcceptsJXL(c.Request().Header.Get(echo.HeaderAccept)) {
+			return c.Stream(http.StatusOK, "image/jxl", reader)
+		}
+		data, contentType, err := util.TranscodeJXL(reader)
+		if err != nil {
+			return h.RespondWithError(c, err)
+		}
+		return c.Blob(http.StatusOK, contentType, data)
+	}
 
 	return c.Stream(http.StatusOK, "image/jpeg", reader)
 }

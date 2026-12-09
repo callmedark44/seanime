@@ -74,7 +74,15 @@ func ShareBinds(vm *goja.Runtime, logger *zerolog.Logger, ext *extension.Extensi
 	}{
 		{"url", func(vm *goja.Runtime) error { gojaurl.Enable(vm); return nil }},
 		{"buffer", func(vm *goja.Runtime) error { gojabuffer.Enable(vm); return nil }},
-		{"ChromeDP", func(vm *goja.Runtime) error { goja_bindings.BindChromeDP(vm); return nil }},
+		{"ChromeDP", func(vm *goja.Runtime) error {
+			// Browser navigation is subject to the same network allowlist as fetch.
+			allowedDomains := []string{}
+			if ext.Plugin != nil {
+				allowedDomains = ext.Plugin.Permissions.GetNetworkAccessAllowedDomains()
+			}
+			goja_bindings.BindChromeDP(vm, allowedDomains)
+			return nil
+		}},
 		{"console", func(vm *goja.Runtime) error {
 			goja_bindings.BindConsoleWithWS(ext, vm, logger, wsEventManager)
 			return nil

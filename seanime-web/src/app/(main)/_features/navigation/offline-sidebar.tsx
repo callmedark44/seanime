@@ -1,4 +1,5 @@
 import { useSetOfflineMode } from "@/api/hooks/local.hooks"
+import { withBasePath } from "@/api/client/server-url"
 import { SidebarNavbar } from "@/app/(main)/_features/layout/top-navbar"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { ConfirmationDialog, useConfirmationDialog } from "@/components/shared/confirmation-dialog"
@@ -70,7 +71,7 @@ export function OfflineSidebar() {
                 <div>
                     <div className="mb-4 p-4 pb-0 flex justify-center w-full">
                         <img
-                            src="/seanime-logo.png"
+                            src={withBasePath("/seanime-logo.png")}
                             alt="logo"
                             className="w-15 h-10 transition-all duration-300"
                         />

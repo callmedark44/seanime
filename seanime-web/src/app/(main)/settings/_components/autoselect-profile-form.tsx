@@ -67,11 +67,11 @@ const formDataAtom = atomWithImmer<FormData>({
     maxSize: "",
 })
 
-export function AutoSelectProfileButton() {
+export function AutoSelectProfileButton({ mediaId }: { mediaId?: number }) {
     const [isOpen, setIsOpen] = React.useState(false)
-    const { data: profile, isLoading } = useGetAutoSelectProfile()
+    const { data: profile, isLoading } = useGetAutoSelectProfile(mediaId)
 
-    const hasProfile = !!profile?.dbId
+    const hasProfile = mediaId ? profile?.mediaId === mediaId : !!profile?.dbId
 
     return (
         <>
@@ -86,7 +86,7 @@ export function AutoSelectProfileButton() {
                 >
                     Customize auto-select
                 </Button>
-                {hasProfile && (
+                {profile && hasProfile && (
                     <div className="text-sm text-[--muted] space-y-1">
                         {profile.resolutions && profile.resolutions.length > 0 && (
                             <p><strong>Resolutions:</strong> {profile.resolutions.join(", ")}</p>
@@ -130,7 +130,7 @@ export function AutoSelectProfileButton() {
                 contentClass="max-w-3xl"
             >
                 <AutoSelectProfileForm
-                    profile={profile}
+                    profile={profile ? { ...profile, mediaId: mediaId ?? 0 } : undefined}
                     onSuccess={() => {
                         setIsOpen(false)
                         toast.success("Settings saved")
@@ -150,7 +150,7 @@ function AutoSelectProfileForm(props: AutoSelectProfileFormProps) {
     const { profile, onSuccess } = props
 
     const { mutate: saveProfile, isPending: saving } = useSaveAutoSelectProfile()
-    const { mutate: deleteProfile, isPending: deleting } = useDeleteAutoSelectProfile()
+    const { mutate: deleteProfile, isPending: deleting } = useDeleteAutoSelectProfile(profile?.mediaId)
 
     const [formData, setFormData] = useAtom(formDataAtom)
     const [shouldRender, setShouldRender] = React.useState(false)
@@ -212,6 +212,7 @@ function AutoSelectProfileForm(props: AutoSelectProfileFormProps) {
         saveProfile({
             profile: {
                 dbId: profile?.dbId || 0,
+                mediaId: profile?.mediaId || 0,
                 providers: filterEmpty(formData.providers),
                 releaseGroups: filterEmpty(formData.releaseGroups),
                 resolutions: filterEmpty(formData.resolutions),

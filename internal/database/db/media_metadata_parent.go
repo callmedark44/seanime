@@ -2,6 +2,8 @@ package db
 
 import (
 	"seanime/internal/database/models"
+
+	"gorm.io/gorm"
 )
 
 func (db *Database) GetMediaMetadataParent(mId int) (*models.MediaMetadataParent, error) {
@@ -13,8 +15,13 @@ func (db *Database) GetMediaMetadataParent(mId int) (*models.MediaMetadataParent
 }
 
 func (db *Database) InsertMediaMetadataParent(m models.MediaMetadataParent) (*models.MediaMetadataParent, error) {
-	_ = db.DeleteMediaMetadataParent(m.MediaId)
-	err := db.gormdb.Save(&m).Error
+	// Delete and insert atomically so a failed write does not lose the old row
+	err := db.gormdb.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("media_id = ?", m.MediaId).Delete(&models.MediaMetadataParent{}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&m).Error
+	})
 	if err != nil {
 		return nil, err
 	}

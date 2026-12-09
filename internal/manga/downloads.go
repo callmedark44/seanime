@@ -1,8 +1,10 @@
 package manga
 
 import (
+	"archive/zip"
 	"cmp"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"seanime/internal/api/anilist"
@@ -11,7 +13,9 @@ import (
 	"seanime/internal/hook"
 	chapter_downloader "seanime/internal/manga/downloader"
 	manga_providers "seanime/internal/manga/providers"
+	"seanime/internal/util"
 	"slices"
+	"strings"
 
 	"github.com/goccy/go-json"
 )
@@ -83,7 +87,10 @@ func (r *Repository) GetDownloadedChapterContainers(mangaCollection *anilist.Man
 		}
 	}
 
-	if len(chapterDirs) > 0 {
+	// Packed chapters, e.g. "Manga Title/1.cbz"
+	archives := chapter_downloader.ScanChapterArchives(r.downloadDir)
+
+	if len(chapterDirs) > 0 || len(archives) > 0 {
 
 		// Now that we have all the chapter directories, we can get the chapter containers
 
@@ -94,6 +101,10 @@ func (r *Repository) GetDownloadedChapterContainers(mangaCollection *anilist.Man
 				continue
 			}
 			keys = append(keys, &downloadId)
+		}
+		for _, archive := range archives {
+			id := archive.Manifest.DownloadID
+			keys = append(keys, &id)
 		}
 
 		providerAndMediaIdPairs := make(map[struct {
@@ -160,6 +171,10 @@ func (r *Repository) GetDownloadedChapterContainers(mangaCollection *anilist.Man
 				r.logger.Trace().Int("mediaId", mediaId).Msg("manga: Found chapter container in permanent bucket")
 			}
 
+			if container == nil {
+				continue
+			}
+
 			downloadedContainer := &ChapterContainer{
 				MediaId:  container.MediaId,
 				Provider: container.Provider,
@@ -169,12 +184,27 @@ func (r *Repository) GetDownloadedChapterContainers(mangaCollection *anilist.Man
 			// Now that we have the container, we'll filter out the chapters that are not downloaded
 			// Go through each chapter and check if it's downloaded
 			for _, chapter := range container.Chapters {
+				downloaded := false
 				// For each chapter, check if the chapter directory exists
 				for _, dir := range chapterDirs {
 					if dir == chapter_downloader.FormatChapterDirName(provider, mediaId, chapter.ID, chapter.Chapter) {
-						downloadedContainer.Chapters = append(downloadedContainer.Chapters, chapter)
+						downloaded = true
 						break
 					}
+				}
+				// Or if a packed archive contains it
+				if !downloaded {
+					for _, archive := range archives {
+						if archive.Manifest.Provider == provider &&
+							archive.Manifest.MediaId == mediaId &&
+							archive.Manifest.ChapterId == chapter.ID {
+							downloaded = true
+							break
+						}
+					}
+				}
+				if downloaded {
+					downloadedContainer.Chapters = append(downloadedContainer.Chapters, chapter)
 				}
 			}
 
@@ -264,6 +294,17 @@ func (r *Repository) getDownloadedMangaPageContainer(
 		}
 	}
 
+	// Look for a packed archive first.
+	if !found {
+		for _, archive := range chapter_downloader.ScanChapterArchives(r.downloadDir) {
+			if archive.Manifest.Provider == provider &&
+				archive.Manifest.MediaId == mediaId &&
+				archive.Manifest.ChapterId == chapterId {
+				return r.getPackedMangaPageContainer(archive.RelPath, provider, mediaId, chapterId)
+			}
+		}
+	}
+
 	if !found {
 		return nil, ErrChapterNotDownloaded
 	}
@@ -320,4 +361,169 @@ func (r *Repository) getDownloadedMangaPageContainer(
 	r.logger.Debug().Str("chapterId", chapterId).Msg("manga: Found downloaded chapter")
 
 	return container, nil
+}
+
+// getPackedMangaPageContainer builds a PageContainer from a packed chapter archive.
+func (r *Repository) getPackedMangaPageContainer(archiveRelPath string, provider string, mediaId int, chapterId string) (*PageContainer, error) {
+	zr, err := zip.OpenReader(filepath.Join(r.downloadDir, archiveRelPath))
+	if err != nil {
+		r.logger.Error().Err(err).Msg("manga: Failed to open chapter archive")
+		return nil, err
+	}
+	defer zr.Close()
+
+	var pageRegistry chapter_downloader.Registry
+	found := false
+	for _, f := range zr.File {
+		if f.Name != chapter_downloader.ChapterArchiveRegistryFile {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		err = json.NewDecoder(rc).Decode(&pageRegistry)
+		rc.Close()
+		if err != nil {
+			r.logger.Error().Err(err).Msg("manga: Failed to decode chapter archive registry")
+			return nil, err
+		}
+		found = true
+		break
+	}
+	if !found {
+		return nil, ErrChapterNotDownloaded
+	}
+
+	pageList := make([]*hibikemanga.ChapterPage, 0)
+	pageDimensions := make(map[int]*PageDimension)
+
+	for pageIndex, pageInfo := range pageRegistry {
+		pageList = append(pageList, &hibikemanga.ChapterPage{
+			Index:    pageIndex,
+			URL:      filepath.ToSlash(filepath.Join(archiveRelPath, pageInfo.Filename)),
+			Provider: provider,
+		})
+		pageDimensions[pageIndex] = &PageDimension{
+			Width:  pageInfo.Width,
+			Height: pageInfo.Height,
+		}
+	}
+
+	slices.SortStableFunc(pageList, func(i, j *hibikemanga.ChapterPage) int {
+		return cmp.Compare(i.Index, j.Index)
+	})
+
+	return &PageContainer{
+		MediaId:        mediaId,
+		Provider:       provider,
+		ChapterId:      chapterId,
+		Pages:          pageList,
+		PageDimensions: pageDimensions,
+		IsDownloaded:   true,
+	}, nil
+}
+
+// zipEntryReadCloser keeps the archive open while an entry is read.
+type zipEntryReadCloser struct {
+	io.ReadCloser
+	archive *zip.ReadCloser
+}
+
+func (r *zipEntryReadCloser) Close() error {
+	err := r.ReadCloser.Close()
+	if archiveErr := r.archive.Close(); err == nil {
+		err = archiveErr
+	}
+	return err
+}
+
+// GetDownloadedMangaPageReader opens a downloaded chapter page for reading.
+// It also returns the page's virtual path (relative to the download directory).
+func (r *Repository) GetDownloadedMangaPageReader(provider string, mediaId int, chapterId string, pageIndex int) (io.ReadCloser, string, error) {
+	container, err := r.getDownloadedMangaPageContainer(provider, mediaId, chapterId)
+	if err != nil {
+		return nil, "", err
+	}
+	if pageIndex < 0 || pageIndex >= len(container.Pages) {
+		return nil, "", ErrChapterNotDownloaded
+	}
+
+	relPath := filepath.ToSlash(container.Pages[pageIndex].URL)
+
+	// Packed archive page: "<Title>/<chapter>.cbz/<entry>"
+	if archiveRel, entryName, ok := splitArchivePagePath(relPath); ok {
+		archivePath, err := r.confineToDownloadDir(archiveRel)
+		if err != nil {
+			return nil, "", err
+		}
+		zr, err := zip.OpenReader(archivePath)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, f := range zr.File {
+			if f.Name != entryName {
+				continue
+			}
+			rc, err := f.Open()
+			if err != nil {
+				zr.Close()
+				return nil, "", err
+			}
+			return &zipEntryReadCloser{ReadCloser: rc, archive: zr}, relPath, nil
+		}
+		zr.Close()
+		return nil, "", ErrChapterNotDownloaded
+	}
+
+	// Loose file page.
+	resolvedPath, err := r.confineToDownloadDir(relPath)
+	if err != nil {
+		return nil, "", err
+	}
+	f, err := os.Open(resolvedPath)
+	if err != nil {
+		return nil, "", err
+	}
+	return f, relPath, nil
+}
+
+// splitArchivePagePath splits "Title/1.cbz/01.jxl" into "Title/1.cbz" and "01.jxl".
+func splitArchivePagePath(p string) (archiveRel string, entryName string, ok bool) {
+	lower := strings.ToLower(p)
+	idx := strings.Index(lower, chapter_downloader.ChapterArchiveExtension+"/")
+	if idx < 0 {
+		return "", "", false
+	}
+	boundary := idx + len(chapter_downloader.ChapterArchiveExtension)
+	return p[:boundary], p[boundary+1:], true
+}
+
+// confineToDownloadDir resolves a path relative to the download directory and
+// ensures it stays inside it.
+func (r *Repository) confineToDownloadDir(relPath string) (string, error) {
+	path, err := filepath.Abs(filepath.Join(r.downloadDir, filepath.FromSlash(relPath)))
+	if err != nil {
+		return "", err
+	}
+
+	root, err := filepath.Abs(r.downloadDir)
+	if err != nil {
+		return "", err
+	}
+
+	resolvedPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+
+	if resolvedPath == resolvedRoot || !util.IsSubdirectory(resolvedRoot, resolvedPath) {
+		return "", fmt.Errorf("manga: downloaded page is outside the download directory")
+	}
+
+	return resolvedPath, nil
 }

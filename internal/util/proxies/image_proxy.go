@@ -174,7 +174,7 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 		return data, contentType, nil
 	}
 
-	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContext).DisableAutoReadResponse()
+	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContextAlways).DisableAutoReadResponse()
 	client.SetRedirectPolicy(func(redirectReq *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
 			return errors.New("stopped after 10 redirects")

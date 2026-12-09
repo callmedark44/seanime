@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"seanime/internal/api/anilist"
 	"seanime/internal/library/anime"
@@ -898,6 +899,18 @@ type StreamInfo struct {
 	ContentLength int64
 }
 
+// redactStreamURL strips credentials and query values (API keys, tokens) before logging.
+func redactStreamURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "<unparseable url>"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String()
+}
+
 func (m *Manager) FetchStreamInfo(streamUrl string) (info *StreamInfo, canStream bool) {
 	return m.FetchStreamInfoWithHeaders(streamUrl, nil)
 }
@@ -905,11 +918,11 @@ func (m *Manager) FetchStreamInfo(streamUrl string) (info *StreamInfo, canStream
 func (m *Manager) FetchStreamInfoWithHeaders(streamUrl string, headers http.Header) (info *StreamInfo, canStream bool) {
 	_, isArchive := IsArchive(streamUrl)
 
-	m.Logger.Debug().Str("url", streamUrl).Msg("directstream(http): Fetching stream info")
+	m.Logger.Debug().Str("url", redactStreamURL(streamUrl)).Msg("directstream(http): Fetching stream info")
 
 	// If we were able to verify that the stream URL is an archive, we can't stream it
 	if isArchive {
-		m.Logger.Warn().Str("url", streamUrl).Msg("directstream(http): Stream URL is an archive, cannot stream")
+		m.Logger.Warn().Str("url", redactStreamURL(streamUrl)).Msg("directstream(http): Stream URL is an archive, cannot stream")
 		return nil, false
 	}
 
@@ -923,7 +936,7 @@ func (m *Manager) FetchStreamInfoWithHeaders(streamUrl string, headers http.Head
 	// 	ext := filepath.Ext(cleanUrl)
 	// 	// If not a valid video extension, we can't stream it
 	// 	if !util.IsValidVideoExtension(ext) {
-	// 		m.Logger.Warn().Str("url", streamUrl).Str("ext", ext).Msg("directstream(http): Stream URL has an invalid video extension, cannot stream")
+	// 		m.Logger.Warn().Str("url", redactStreamURL(streamUrl)).Str("ext", ext).Msg("directstream(http): Stream URL has an invalid video extension, cannot stream")
 	// 		return nil, false
 	// 	}
 	// }
@@ -933,13 +946,13 @@ func (m *Manager) FetchStreamInfoWithHeaders(streamUrl string, headers http.Head
 
 	contentType, contentLength, err := m.getContentTypeAndLengthWithHeaders(streamUrl, headers)
 	if err != nil {
-		m.Logger.Error().Err(err).Str("url", streamUrl).Msg("directstream(http): Failed to fetch content type and length")
+		m.Logger.Error().Err(err).Str("url", redactStreamURL(streamUrl)).Msg("directstream(http): Failed to fetch content type and length")
 		return nil, false
 	}
 
 	// If not a video content type, we can't stream it
 	if !isStreamableVideoContentType(contentType) {
-		m.Logger.Warn().Str("url", streamUrl).Str("contentType", contentType).Msg("directstream(http): Stream URL has an invalid content type, cannot stream")
+		m.Logger.Warn().Str("url", redactStreamURL(streamUrl)).Str("contentType", contentType).Msg("directstream(http): Stream URL has an invalid content type, cannot stream")
 		return nil, false
 	}
 

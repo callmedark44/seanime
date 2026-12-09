@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"seanime/internal/database/models"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -15,12 +17,22 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
+var memoryDBSeq atomic.Uint64
+
 type Database struct {
 	gormdb           *gorm.DB
 	Logger           *zerolog.Logger
 	CurrMediaFillers mo.Option[map[int]*MediaFillerItem]
 	cleanupManager   *CleanupManager
 	settingsMu       sync.Mutex
+	sqlitePath       string
+	isMemory         bool
+	uniqueIndexes    atomic.Bool
+}
+
+// UniqueIndexesReady reports whether the unique indexes backing the upserts exist.
+func (db *Database) UniqueIndexesReady() bool {
+	return db.uniqueIndexes.Load()
 }
 
 func (db *Database) Gorm() *gorm.DB {
@@ -31,14 +43,23 @@ func NewDatabase(appDataDir, dbName string, logger *zerolog.Logger) (*Database, 
 
 	// Set the SQLite database path
 	var sqlitePath string
-	if os.Getenv("TEST_ENV") == "true" || appDataDir == "" {
-		sqlitePath = ":memory:"
+	isMemory := os.Getenv("TEST_ENV") == "true" || appDataDir == ""
+	if isMemory {
+		// A shared-cache in-memory database so every pooled connection sees the same data
+		sqlitePath = fmt.Sprintf("file:memdb_%d?mode=memory&cache=shared", memoryDBSeq.Add(1))
 	} else {
 		sqlitePath = filepath.Join(appDataDir, dbName+".db")
 	}
 
+	// The modernc driver only understands _pragma (not _busy_timeout/_journal_mode/...)
+	pragmaParams := "_pragma=busy_timeout(30000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(1000)&_pragma=foreign_keys(1)"
+	dsn := sqlitePath + "?" + pragmaParams
+	if strings.Contains(sqlitePath, "?") {
+		dsn = sqlitePath + "&" + pragmaParams
+	}
+
 	// Connect to the SQLite database with optimized settings
-	db, err := gorm.Open(sqlite.Open(sqlitePath+"?_busy_timeout=30000&_journal_mode=WAL&_synchronous=NORMAL&_cache_size=1000&_foreign_keys=on"), &gorm.Config{
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: gormlogger.New(
 			logger,
 			gormlogger.Config{
@@ -62,7 +83,12 @@ func NewDatabase(appDataDir, dbName string, logger *zerolog.Logger) (*Database, 
 
 	sqlDB.SetMaxOpenConns(3)
 	sqlDB.SetMaxIdleConns(2)
-	sqlDB.SetConnMaxLifetime(time.Hour)
+	if isMemory {
+		// Keep at least one connection open so the shared in-memory database survives
+		sqlDB.SetConnMaxLifetime(0)
+	} else {
+		sqlDB.SetConnMaxLifetime(time.Hour)
+	}
 
 	// Migrate tables
 	err = migrateTables(db)
@@ -77,6 +103,15 @@ func NewDatabase(appDataDir, dbName string, logger *zerolog.Logger) (*Database, 
 		gormdb:           db,
 		Logger:           logger,
 		CurrMediaFillers: mo.None[map[int]*MediaFillerItem](),
+		sqlitePath:       sqlitePath,
+		isMemory:         isMemory,
+	}
+	database.refreshUniqueIndexesReady()
+
+	// Create the unique indexes automatically when doing so cannot delete anything.
+	// When duplicates exist, the user is asked before rows are removed.
+	if err := database.ensureUniqueIndexes(); err != nil {
+		logger.Warn().Err(err).Msg("db: Could not prepare unique indexes")
 	}
 
 	// Initialize cleanup manager
@@ -95,6 +130,7 @@ func migrateTables(db *gorm.DB) error {
 		&models.Mal{},
 		&models.ScanSummary{},
 		&models.AutoSelectProfile{},
+		&models.DbMigration{},
 		&models.AutoDownloaderRule{},
 		&models.AutoDownloaderProfile{},
 		&models.AutoDownloaderItem{},
@@ -108,6 +144,7 @@ func migrateTables(db *gorm.DB) error {
 		&models.MediastreamSettings{},
 		&models.MediaFiller{},
 		&models.MangaMapping{},
+		&models.MangaAutoDownloadEntry{},
 		&models.OnlinestreamMapping{},
 		&models.DebridSettings{},
 		&models.DummyDebridSettings{},

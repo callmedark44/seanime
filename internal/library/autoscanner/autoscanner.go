@@ -325,6 +325,14 @@ func (as *AutoScanner) scan() {
 	}
 	defer as.scanning.Store(false)
 
+	// Serialize with manual scans too. Skip instead of waiting: an auto scan
+	// must never block on (or deadlock with) a user-triggered one.
+	if !scanner.ScanMu.TryLock() {
+		as.logger.Debug().Msg("autoscanner: Another scan is in progress, skipping")
+		return
+	}
+	defer scanner.ScanMu.Unlock()
+
 	// Create scan summary logger
 	scanSummaryLogger := summary.NewScanSummaryLogger()
 
@@ -404,7 +412,7 @@ func (as *AutoScanner) scan() {
 		return
 	}
 
-	if as.db != nil && (len(allLfs) > 0 || canPersistEmptyLibrary(settings.Library)) {
+	if as.db != nil && (len(allLfs) > 0 || CanPersistEmptyLibrary(settings.Library)) {
 		as.logger.Trace().Msg("autoscanner: Updating local files")
 
 		// Insert the local files
@@ -443,8 +451,8 @@ func (as *AutoScanner) scan() {
 	return
 }
 
-// canPersistEmptyLibrary prevents an unmounted or unavailable library path from wiping local files.
-func canPersistEmptyLibrary(library *models.LibrarySettings) bool {
+// CanPersistEmptyLibrary prevents an unmounted or unavailable library path from wiping local files.
+func CanPersistEmptyLibrary(library *models.LibrarySettings) bool {
 	for _, path := range library.GetLibraryPaths() {
 		if path != "" && !filesystem.FileExists(path) {
 			return false

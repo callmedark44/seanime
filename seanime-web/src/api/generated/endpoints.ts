@@ -496,6 +496,26 @@ export const API_ENDPOINTS = {
             methods: ["GET"],
             endpoint: "/api/v1/continuity/history",
         },
+        /**
+         *  @description
+         *  Route Updates a manga resume position.
+         *  This endpoint is used to update the manga resume position.
+         */
+        UpdateContinuityMangaHistoryItem: {
+            key: "CONTINUITY-update-continuity-manga-history-item",
+            methods: ["PATCH"],
+            endpoint: "/api/v1/continuity/manga",
+        },
+        /**
+         *  @description
+         *  Route Returns a manga resume position.
+         *  This endpoint is used to retrieve a manga resume position.
+         */
+        GetContinuityMangaHistoryItem: {
+            key: "CONTINUITY-get-continuity-manga-history-item",
+            methods: ["GET"],
+            endpoint: "/api/v1/continuity/manga/{id}",
+        },
     },
     CUSTOM_SOURCE: {
         /**
@@ -703,6 +723,38 @@ export const API_ENDPOINTS = {
             key: "DISCORD-cancel-discord-activity",
             methods: ["POST"],
             endpoint: "/api/v1/discord/presence/cancel",
+        },
+    },
+    DLNA: {
+        GetDLNADevices: {
+            key: "DLNA-get-d-l-n-a-devices",
+            methods: ["GET"],
+            endpoint: "/api/v1/cast/dlna/devices",
+        },
+        ConnectDLNADevice: {
+            key: "DLNA-connect-d-l-n-a-device",
+            methods: ["POST"],
+            endpoint: "/api/v1/cast/dlna/connect",
+        },
+        DisconnectDLNADevice: {
+            key: "DLNA-disconnect-d-l-n-a-device",
+            methods: ["POST"],
+            endpoint: "/api/v1/cast/dlna/disconnect",
+        },
+        LoadMediaOnDLNADevice: {
+            key: "DLNA-load-media-on-d-l-n-a-device",
+            methods: ["POST"],
+            endpoint: "/api/v1/cast/dlna/load",
+        },
+        ControlDLNADevice: {
+            key: "DLNA-control-d-l-n-a-device",
+            methods: ["POST"],
+            endpoint: "/api/v1/cast/dlna/control",
+        },
+        GetDLNAStatus: {
+            key: "DLNA-get-d-l-n-a-status",
+            methods: ["GET"],
+            endpoint: "/api/v1/cast/dlna/status",
         },
     },
     DOCS: {
@@ -1363,6 +1415,23 @@ export const API_ENDPOINTS = {
             endpoint: "/api/v1/manga/local-page/{path}",
         },
     },
+    MANGA_AUTO_DOWNLOAD: {
+        GetMangaAutoDownloadEntries: {
+            key: "MANGA-AUTO-DOWNLOAD-get-manga-auto-download-entries",
+            methods: ["GET"],
+            endpoint: "/api/v1/manga/auto-download",
+        },
+        AddMangaAutoDownloadEntry: {
+            key: "MANGA-AUTO-DOWNLOAD-add-manga-auto-download-entry",
+            methods: ["POST"],
+            endpoint: "/api/v1/manga/auto-download",
+        },
+        DeleteMangaAutoDownloadEntry: {
+            key: "MANGA-AUTO-DOWNLOAD-delete-manga-auto-download-entry",
+            methods: ["DELETE"],
+            endpoint: "/api/v1/manga/auto-download/:mediaId",
+        },
+    },
     MANGA_DOWNLOAD: {
         DownloadMangaChapters: {
             key: "MANGA-DOWNLOAD-download-manga-chapters",
@@ -1583,6 +1652,40 @@ export const API_ENDPOINTS = {
             key: "METADATA-delete-media-metadata-parent",
             methods: ["DELETE"],
             endpoint: "/api/v1/metadata/parent",
+        },
+    },
+    MIGRATIONS: {
+        /**
+         *  @description
+         *  Route returns the state of the optional unique-index migration.
+         *  The client shows a one-time prompt when the status is pending and duplicates exist.
+         *  Once declined, the option remains available in the settings until the migration runs.
+         */
+        GetUniqueIndexMigration: {
+            key: "MIGRATIONS-get-unique-index-migration",
+            methods: ["GET"],
+            endpoint: "/api/v1/migrations/unique-indexes",
+        },
+        /**
+         *  @description
+         *  Route runs the optional unique-index migration.
+         *  Backs up the database, removes duplicate rows (keeping the row in use) and adds unique indexes.
+         *  The migration option disappears from the settings once it completes.
+         */
+        RunUniqueIndexMigration: {
+            key: "MIGRATIONS-run-unique-index-migration",
+            methods: ["POST"],
+            endpoint: "/api/v1/migrations/unique-indexes",
+        },
+        /**
+         *  @description
+         *  Route declines the optional unique-index migration.
+         *  The prompt will not be shown again; the migration stays available in the settings.
+         */
+        DeclineUniqueIndexMigration: {
+            key: "MIGRATIONS-decline-unique-index-migration",
+            methods: ["POST"],
+            endpoint: "/api/v1/migrations/unique-indexes/decline",
         },
     },
     MPVCORE: {
@@ -1811,6 +1914,28 @@ export const API_ENDPOINTS = {
             key: "ONLINESTREAM-remove-onlinestream-mapping",
             methods: ["POST"],
             endpoint: "/api/v1/onlinestream/remove-mapping",
+        },
+    },
+    OPDS: {
+        OPDSRoot: {
+            key: "OPDS-o-p-d-s-root",
+            methods: ["GET"],
+            endpoint: "/api/v1/opds",
+        },
+        OPDSDownloads: {
+            key: "OPDS-o-p-d-s-downloads",
+            methods: ["GET"],
+            endpoint: "/api/v1/opds/downloads",
+        },
+        OPDSMedia: {
+            key: "OPDS-o-p-d-s-media",
+            methods: ["GET"],
+            endpoint: "/api/v1/opds/media/{id}",
+        },
+        OPDSPage: {
+            key: "OPDS-o-p-d-s-page",
+            methods: ["GET"],
+            endpoint: "/api/v1/opds/page",
         },
     },
     PLAYBACK_MANAGER: {

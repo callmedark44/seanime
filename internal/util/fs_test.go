@@ -37,6 +37,8 @@ func TestValidVideoExtension(t *testing.T) {
 		{ext: ".avi", expected: true},
 		{ext: ".mkv", expected: true},
 		{ext: ".mov", expected: true},
+		{ext: ".strm", expected: true},
+		{ext: ".STRM", expected: true},
 		{ext: ".unknown", expected: false},
 		{ext: ".MP4", expected: true},
 		{ext: ".AVI", expected: true},

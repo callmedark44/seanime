@@ -15,6 +15,7 @@ import (
 	"seanime/internal/library/playbackmanager"
 	"seanime/internal/player"
 	"seanime/internal/util"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -143,6 +144,31 @@ func (m *Manager) GetHostAnimeLibrary(ctx context.Context) (ac *NakamaAnimeLibra
 	return entryResponse.Data, true
 }
 
+func findNextNakamaLocalFile(files []*anime.LocalFile, currentPath string) (*anime.LocalFile, bool) {
+	mainFiles := make([]*anime.LocalFile, 0, len(files))
+	for _, file := range files {
+		if file == nil || file.Metadata == nil || file.Metadata.Type != anime.LocalFileTypeMain {
+			continue
+		}
+		mainFiles = append(mainFiles, file)
+	}
+	sort.SliceStable(mainFiles, func(i, j int) bool {
+		if mainFiles[i].Metadata.Episode != mainFiles[j].Metadata.Episode {
+			return mainFiles[i].Metadata.Episode < mainFiles[j].Metadata.Episode
+		}
+		return mainFiles[i].Metadata.AniDBEpisode < mainFiles[j].Metadata.AniDBEpisode
+	})
+	for i, file := range mainFiles {
+		if file.Path == currentPath {
+			if i+1 < len(mainFiles) {
+				return mainFiles[i+1], true
+			}
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
 func (m *Manager) PlayHostAnimeLibraryFile(path string, userAgent string, clientId string, media *anilist.BaseAnime, aniDBEpisode string, forcePlaybackMethod string) error {
 	if !m.settings.Enabled || !m.IsConnectedToHost() || m.IsRoomConnection() {
 		return errors.New("not connected to host")
@@ -216,6 +242,23 @@ func (m *Manager) PlayHostAnimeLibraryFile(path string, userAgent string, client
 			}
 			return true
 		})
+
+		m.nextStreamMu.Lock()
+		if m.nextStreamPlayCancel != nil {
+			m.nextStreamPlayCancel()
+		}
+		m.nextStreamPlayCancel = m.playbackManager.RegisterNextStreamPlay(func() error {
+			files, _, hydrated := m.GetHostAnimeLibraryFiles(context.Background(), media.ID)
+			if !hydrated {
+				return errors.New("host anime library is not available")
+			}
+			nextFile, found := findNextNakamaLocalFile(files, path)
+			if !found {
+				return errors.New("no next episode found")
+			}
+			return m.PlayHostAnimeLibraryFile(nextFile.Path, userAgent, clientId, media, nextFile.Metadata.AniDBEpisode, "playbackmanager")
+		})
+		m.nextStreamMu.Unlock()
 	case "nativeplayer":
 		// Native Player
 		err = m.directstreamManager.PlayNakamaStream(context.Background(), directstream.PlayNakamaStreamOptions{

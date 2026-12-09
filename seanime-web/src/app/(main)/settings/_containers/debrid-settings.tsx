@@ -20,6 +20,7 @@ const debridSettingsSchema = defineSchema(({ z }) => z.object({
     enabled: z.boolean().default(false),
     provider: z.string().default(""),
     apiKey: z.string().optional().default(""),
+    baseUrl: z.string().optional().default(""),
     includeDebridStreamInLibrary: z.boolean().default(false),
     streamAutoSelect: z.boolean().default(false),
     streamPreferredResolution: z.string(),
@@ -71,6 +72,7 @@ export function DebridSettings(props: DebridSettingsProps) {
         { label: "Real-Debrid", value: "realdebrid" },
         { label: "AllDebrid", value: "alldebrid" },
         { label: "Premiumize", value: "premiumize" },
+        { label: "Torrin", value: "torrin" },
         ...(dummyDebridEnabled ? [{ label: "Dummy Debrid", value: "dummy" }] : []),
     ], [dummyDebridEnabled])
 
@@ -126,6 +128,7 @@ export function DebridSettings(props: DebridSettingsProps) {
                     enabled: settings?.enabled,
                     provider: settings?.provider || "-",
                     apiKey: settings?.apiKey,
+                    baseUrl: settings?.baseUrl,
                     includeDebridStreamInLibrary: settings?.includeDebridStreamInLibrary,
                     streamAutoSelect: settings?.streamAutoSelect ?? false,
                     streamPreferredResolution: settings?.streamPreferredResolution || "-",
@@ -169,6 +172,15 @@ export function DebridSettings(props: DebridSettingsProps) {
                                     name="apiKey"
                                     label="API Key"
                                     type="password"
+                                />
+                            )}
+
+                            {f.watch("provider") === "torrin" && (
+                                <Field.Text
+                                    name="baseUrl"
+                                    label="Server URL"
+                                    placeholder="http://localhost:3000"
+                                    help="URL of your Torrin instance."
                                 />
                             )}
                         </SettingsCard>

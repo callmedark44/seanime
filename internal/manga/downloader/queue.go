@@ -36,6 +36,7 @@ type (
 	// QueueInfo stores details about the download progress of a chapter.
 	QueueInfo struct {
 		DownloadID
+		MangaTitle     string
 		Pages          []*hibikemanga.ChapterPage
 		DownloadedUrls []string
 		Status         QueueStatus
@@ -53,7 +54,7 @@ func NewQueue(db *db.Database, logger *zerolog.Logger, wsEventManager events.WSE
 
 // Add adds a chapter to the download queue.
 // It tells the queue to download the next item if possible.
-func (q *Queue) Add(id DownloadID, pages []*hibikemanga.ChapterPage, runNext bool) error {
+func (q *Queue) Add(id DownloadID, mangaTitle string, pages []*hibikemanga.ChapterPage, runNext bool) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -69,6 +70,7 @@ func (q *Queue) Add(id DownloadID, pages []*hibikemanga.ChapterPage, runNext boo
 		MediaID:       id.MediaId,
 		ChapterNumber: id.ChapterNumber,
 		ChapterID:     id.ChapterId,
+		MangaTitle:    mangaTitle,
 		PageData:      marshalled,
 		Status:        string(QueueStatusNotStarted),
 	})
@@ -100,10 +102,9 @@ func (q *Queue) HasCompleted(queueInfo *QueueInfo) {
 	} else {
 		q.logger.Debug().Msgf("chapter downloader: Dequeueing %s", queueInfo.DownloadID.ChapterId)
 		// Dequeue the item from the database.
-		_, err := q.db.DequeueChapterDownloadQueueItem()
-		if err != nil {
+		if err := q.db.DequeueChapterDownloadQueueItem(queueInfo.DownloadID.Provider, queueInfo.DownloadID.MediaId, queueInfo.DownloadID.ChapterId); err != nil {
+			// Do not leave q.current set, or the queue would never run again
 			q.logger.Error().Err(err).Msgf("Failed to dequeue chapter download queue item for id %v", queueInfo.DownloadID)
-			return
 		}
 	}
 
@@ -166,7 +167,11 @@ func (q *Queue) runNext() {
 	q.logger.Debug().Msg("chapter downloader: Checking next item in queue")
 
 	// Get next item from the database.
-	next, _ := q.db.GetNextChapterDownloadQueueItem()
+	next, err := q.db.GetNextChapterDownloadQueueItem()
+	if err != nil {
+		q.logger.Error().Err(err).Msg("chapter downloader: Failed to get next item in queue")
+		return
+	}
 	if next == nil {
 		q.logger.Debug().Msg("chapter downloader: No next item in queue")
 		return
@@ -188,15 +193,17 @@ func (q *Queue) runNext() {
 	// Set the current item.
 	q.current = &QueueInfo{
 		DownloadID:     id,
+		MangaTitle:     next.MangaTitle,
 		DownloadedUrls: make([]string, 0),
 		Status:         QueueStatusDownloading,
 	}
 
 	// Unmarshal the page data.
-	err := json.Unmarshal(next.PageData, &q.current.Pages)
+	err = json.Unmarshal(next.PageData, &q.current.Pages)
 	if err != nil {
 		q.logger.Error().Err(err).Msgf("Failed to unmarshal pages for id %v", id)
 		_ = q.db.UpdateChapterDownloadQueueItemStatus(id.Provider, id.MediaId, id.ChapterId, string(QueueStatusNotStarted))
+		q.current = nil
 		return
 	}
 

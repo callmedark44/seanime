@@ -63,11 +63,15 @@ type Announcement struct {
 
 func (u *Updater) GetAnnouncements(version string, platform string, settings *models.Settings) []Announcement {
 	var filteredAnnouncements []Announcement
+	u.mu.Lock()
 	if !u.checkForUpdate {
+		u.mu.Unlock()
 		return filteredAnnouncements
 	}
+	announcements := append([]Announcement(nil), u.announcements...)
+	u.mu.Unlock()
 	// filter out
-	for _, announcement := range u.announcements {
+	for _, announcement := range announcements {
 		if announcement.Conditions == nil {
 			filteredAnnouncements = append(filteredAnnouncements, announcement)
 			continue
@@ -147,7 +151,9 @@ func (u *Updater) FetchAnnouncements() []Announcement {
 		filteredAnnouncements = append(filteredAnnouncements, announcement)
 	}
 
+	u.mu.Lock()
 	u.announcements = announcements
+	u.mu.Unlock()
 
 	if u.wsEventManager.IsPresent() {
 		// Tell the client to send a request to fetch the latest announcements

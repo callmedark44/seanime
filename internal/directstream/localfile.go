@@ -13,9 +13,11 @@ import (
 	"seanime/internal/player"
 	"seanime/internal/util"
 	"seanime/internal/util/result"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 	"github.com/samber/mo"
 )
 
@@ -161,9 +163,13 @@ func (s *LocalFileStream) LoadPlaybackInfo() (ret *player.PlaybackInfo, err erro
 }
 
 func (s *LocalFileStream) loadLocalSubtitleTracks() []*player.SubtitleTrack {
-	files, err := util.FindLocalSubtitleFiles(s.localFile.Path)
+	return loadLocalSubtitleTracksForPath(s.logger, s.localFile.Path)
+}
+
+func loadLocalSubtitleTracksForPath(logger *zerolog.Logger, path string) []*player.SubtitleTrack {
+	files, err := util.FindLocalSubtitleFiles(path)
 	if err != nil {
-		s.logger.Warn().Err(err).Str("path", s.localFile.Path).Msg("directstream(file): Failed to detect local subtitle files")
+		logger.Warn().Err(err).Str("path", path).Msg("directstream(file): Failed to detect local subtitle files")
 		return nil
 	}
 
@@ -171,17 +177,17 @@ func (s *LocalFileStream) loadLocalSubtitleTracks() []*player.SubtitleTrack {
 	for _, file := range files {
 		info, err := os.Stat(file.Path)
 		if err != nil {
-			s.logger.Warn().Err(err).Str("path", file.Path).Msg("directstream(file): Failed to stat local subtitle file")
+			logger.Warn().Err(err).Str("path", file.Path).Msg("directstream(file): Failed to stat local subtitle file")
 			continue
 		}
 		if info.Size() > maxLocalSubtitleFileSize {
-			s.logger.Warn().Str("path", file.Path).Int64("size", info.Size()).Msg("directstream(file): Skipping large local subtitle file")
+			logger.Warn().Str("path", file.Path).Int64("size", info.Size()).Msg("directstream(file): Skipping large local subtitle file")
 			continue
 		}
 
 		data, err := os.ReadFile(file.Path)
 		if err != nil {
-			s.logger.Warn().Err(err).Str("path", file.Path).Msg("directstream(file): Failed to read local subtitle file")
+			logger.Warn().Err(err).Str("path", file.Path).Msg("directstream(file): Failed to read local subtitle file")
 			continue
 		}
 
@@ -359,22 +365,38 @@ func (m *Manager) PlayLocalFile(ctx context.Context, opts PlayLocalFileOptions) 
 		return fmt.Errorf("cannot play local file, could not find episode for local file: %s", opts.Path)
 	}
 
-	stream := &LocalFileStream{
-		localFile: lf,
-		BaseStream: &BaseStream{
-			manager:               m,
-			logger:                m.Logger,
-			clientId:              opts.ClientId,
-			filename:              filepath.Base(lf.Path),
-			media:                 media,
-			episode:               episode,
-			episodeCollection:     episodeCollection,
-			subtitleEventCache:    result.NewMap[string, *mkvparser.SubtitleEvent](),
-			activeSubtitleStreams: result.NewMap[string, *SubtitleStream](),
-		},
+	base := &BaseStream{
+		manager:               m,
+		logger:                m.Logger,
+		clientId:              opts.ClientId,
+		filename:              filepath.Base(lf.Path),
+		media:                 media,
+		episode:               episode,
+		episodeCollection:     episodeCollection,
+		subtitleEventCache:    result.NewMap[string, *mkvparser.SubtitleEvent](),
+		activeSubtitleStreams: result.NewMap[string, *SubtitleStream](),
 	}
 
-	m.loadStream(stream)
+	if strings.EqualFold(filepath.Ext(lf.Path), ".strm") {
+		streamUrl, err := readStrmURL(lf.Path)
+		if err != nil {
+			return err
+		}
+		m.loadStream(&StrmStream{
+			httpBaseStream: httpBaseStream{
+				BaseStream: base,
+				streamUrl:  streamUrl,
+				filepath:   lf.Path,
+				localFile:  lf,
+			},
+		})
+		return nil
+	}
+
+	m.loadStream(&LocalFileStream{
+		localFile:  lf,
+		BaseStream: base,
+	})
 
 	return nil
 }

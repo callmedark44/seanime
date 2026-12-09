@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"seanime/internal/database/db_bridge"
+	"seanime/internal/library/autoscanner"
 	"seanime/internal/library/scanner"
 	"seanime/internal/library/summary"
 
@@ -43,6 +44,12 @@ func (h *Handler) HandleScanLocalFiles(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
+	// Refuse to scan when a library path is unavailable (unmounted drive, typo),
+	// otherwise the saved library would silently lose that path's entries
+	if !autoscanner.CanPersistEmptyLibrary(h.App.Settings.GetLibrary()) {
+		return h.RespondWithError(c, errors.New("one or more library paths are unavailable; scan cancelled"))
+	}
+
 	// Get the latest local files
 	existingLfs, _, err := db_bridge.GetLocalFiles(h.App.Database)
 	if err != nil {
@@ -58,6 +65,12 @@ func (h *Handler) HandleScanLocalFiles(c echo.Context) error {
 	// +---------------------+
 	// |       Scanner       |
 	// +---------------------+
+
+	// Serialize with auto scans so the two cannot overwrite each other's results
+	if !scanner.ScanMu.TryLock() {
+		return h.RespondWithError(c, errors.New("a library scan is already in progress"))
+	}
+	defer scanner.ScanMu.Unlock()
 
 	// Create scan summary logger
 	scanSummaryLogger := summary.NewScanSummaryLogger()

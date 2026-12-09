@@ -30,6 +30,7 @@ import {
     normalizeUpdateFeedURL,
     startLocalServer,
 } from "./desktop-runtime"
+import { DoubleTakeManager } from "./doubletake"
 import { log, setupLogging } from "./logging"
 import { disposeMpvCore, initializeMpvCore, prepareMpvCore, registerMpvCoreIpc } from "./mpv-core"
 
@@ -331,9 +332,10 @@ function setupAppProtocol() {
 // Cast
 /////////////////
 
-const __CAST_ENABLED__ = false
+const __CAST_ENABLED__ = process.env.SEANIME_CAST_ENABLED !== "0"
 const CastSender = __CAST_ENABLED__ ? require(path.join(app.getAppPath(), "src/cast/sender.js")).CastSender : null
 let castSender: any = null
+const doubleTakeManager = new DoubleTakeManager()
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Startup logs
@@ -1123,6 +1125,22 @@ function createMainWindow() {
         return { action: "deny" }
     })
 
+    // Block in-place navigation away from the app origin: the preload bridge is
+    // injected into whatever page loads in this webContents.
+    const guardNavigation = (event: Electron.Event, url: string) => {
+        if (isInternalAppURL(url)) {
+            return
+        }
+        event.preventDefault()
+        if (/^https?:\/\//i.test(url)) {
+            shell.openExternal(url)
+        } else {
+            logger.window.warn("Blocked navigation to unsupported URL", url)
+        }
+    }
+    win.webContents.on("will-navigate", guardNavigation)
+    win.webContents.on("will-redirect", guardNavigation)
+
     // Load the web content
     if (_development) {
         // In development, load from the dev server
@@ -1323,7 +1341,8 @@ app.whenReady().then(async () => {
         url: DEFAULT_UPDATE_FEED_URL,
         channel: "latest",
         allowPrerelease: false,
-        verifyUpdateCodeSignature: false,
+        // Signed releases required on macOS/Windows; electron-updater ignores this on Linux.
+        verifyUpdateCodeSignature: true,
     }
 
     if (currentUpdateChannel === "seanime_nightly") {
@@ -1683,6 +1702,18 @@ app.whenReady().then(async () => {
                 logger.power.error("Failed to stop display sleep blocker", formatError(e))
             }
         })
+
+        // Double Take (AirPlay mirroring)
+
+        doubleTakeManager.setOnChange((status) => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send("doubletake:status", status)
+            }
+        })
+
+        ipcMain.handle("doubletake:status", () => doubleTakeManager.getStatus())
+        ipcMain.handle("doubletake:start", (_: Electron.IpcMainInvokeEvent, opts: any) => doubleTakeManager.start(opts ?? {}))
+        ipcMain.handle("doubletake:stop", () => doubleTakeManager.stop())
 
         // Chromecast
 

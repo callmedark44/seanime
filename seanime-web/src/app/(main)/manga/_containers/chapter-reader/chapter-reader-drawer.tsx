@@ -1,4 +1,5 @@
 import { AL_BaseManga, Manga_ChapterContainer, Manga_EntryListData } from "@/api/generated/types"
+import { useGetContinuityMangaHistoryItem, useUpdateContinuityMangaHistoryItem } from "@/api/hooks/continuity.hooks"
 import { useGetMangaEntryPages, useUpdateMangaProgress } from "@/api/hooks/manga.hooks"
 import { useSeaCommandInject } from "@/app/(main)/_features/sea-command/use-inject"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
@@ -117,10 +118,27 @@ export function ChapterReaderDrawer(props: ChapterDrawerProps) {
         return `${currentChapter.mediaId}:${currentChapter.provider}:${currentChapter.chapterId}`
     }, [currentChapter])
 
+    const { data: mangaHistory } = useGetContinuityMangaHistoryItem(entry.mediaId)
+    const { mutate: updateMangaHistory } = useUpdateContinuityMangaHistoryItem()
+
+    const serverResumeLocation = React.useMemo(() => {
+        const item = mangaHistory?.item
+        if (!item) return undefined
+        return {
+            chapterId: item.chapterId,
+            provider: item.provider,
+            pageIndex: item.pageIndex,
+            updatedAt: item.timeUpdated ? new Date(item.timeUpdated).getTime() : 0,
+        }
+    }, [mangaHistory])
+
     const currentResumeLocation = React.useMemo(() => {
         if (!currentMediaResumeKey) return undefined
-        return resumeLocations[currentMediaResumeKey]
-    }, [currentMediaResumeKey, resumeLocations])
+        const local = resumeLocations[currentMediaResumeKey]
+        if (!serverResumeLocation) return local
+        if (!local || serverResumeLocation.updatedAt > local.updatedAt) return serverResumeLocation
+        return local
+    }, [currentMediaResumeKey, resumeLocations, serverResumeLocation])
 
     const shouldRestoreSavedPage = React.useMemo(() => {
         if (!currentChapter || !currentResumeLocation) return false
@@ -322,6 +340,36 @@ export function ChapterReaderDrawer(props: ChapterDrawerProps) {
         pageContainerError,
         pageContainerLoading,
         shouldRestoreSavedPage,
+    ])
+
+    /**
+     * Sync the current page to the server (when watch continuity is enabled)
+     */
+    React.useEffect(() => {
+        const pageCount = pageContainer?.pages?.length ?? 0
+        if (!serverStatus?.settings?.library?.enableWatchContinuity || !currentChapter || pageCount === 0) return
+        if (currentPageIndex < 0 || currentPageIndex > pageCount - 1) return
+
+        const timer = window.setTimeout(() => {
+            updateMangaHistory({
+                options: {
+                    mediaId: currentChapter.mediaId,
+                    provider: currentChapter.provider,
+                    chapterId: currentChapter.chapterId,
+                    chapterNumber: String(chapterIdToNumbersMap.get(currentChapter.chapterId) ?? ""),
+                    pageIndex: currentPageIndex,
+                    totalPages: pageCount,
+                },
+            })
+        }, 1000)
+
+        return () => window.clearTimeout(timer)
+    }, [
+        currentChapter,
+        currentPageIndex,
+        pageContainer?.pages,
+        chapterIdToNumbersMap,
+        serverStatus?.settings?.library?.enableWatchContinuity,
     ])
 
     /**

@@ -6,6 +6,8 @@ import (
 	"seanime/internal/api/filler"
 	"seanime/internal/database/models"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 type MediaFillerItem struct {
@@ -92,17 +94,19 @@ func (db *Database) InsertMediaFiller(
 		return err
 	}
 
-	// Delete the existing media filler
-	_ = db.DeleteMediaFiller(mediaId)
-
-	// Save the media filler
-	err = db.gormdb.Create(&models.MediaFiller{
-		Provider:      provider,
-		MediaID:       mediaId,
-		Slug:          slug,
-		LastFetchedAt: lastFetchedAt,
-		Data:          fillerDataBytes,
-	}).Error
+	// Delete and insert atomically so a failed write does not lose the old filler
+	err = db.gormdb.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("media_id = ?", mediaId).Delete(&models.MediaFiller{}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&models.MediaFiller{
+			Provider:      provider,
+			MediaID:       mediaId,
+			Slug:          slug,
+			LastFetchedAt: lastFetchedAt,
+			Data:          fillerDataBytes,
+		}).Error
+	})
 	if err != nil {
 		return err
 	}

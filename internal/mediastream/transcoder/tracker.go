@@ -137,16 +137,17 @@ func (t *Tracker) KillStreamIfDead(path string) bool {
 		return false
 	}
 	stream.Kill()
-	go func() {
+	// Remove it now: a killed stream has a cancelled context, so reusing it would
+	// make every new ffmpeg process exit immediately. The next playback gets a fresh one.
+	t.transcoder.streams.Delete(path)
+	go func(old *FileStream) {
 		select {
 		case <-t.killCh:
 			return
 		case <-time.After(4 * time.Hour):
-			t.deletedStream <- path
 		}
-		//time.Sleep(4 * time.Hour)
-		//t.deletedStream <- path
-	}()
+		old.Destroy()
+	}(stream)
 	return true
 }
 

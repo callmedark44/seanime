@@ -98,7 +98,12 @@ func (h *Handler) HandleDirectstreamConvertSubs(c echo.Context) error {
 		return h.RespondWithStatusError(c, echo.ErrForbidden.Code, err)
 	}
 
-	ret, err := h.App.VideoCore.FetchAndConvertSubsTo(b.Url, to)
+	fetchURL := b.Url
+	if h.App.Config != nil {
+		fetchURL = rewriteSelfRequestURL(b.Url, security.GetExternalURL(), h.App.Config.Server.InternalURL)
+	}
+
+	ret, err := h.App.VideoCore.FetchAndConvertSubsTo(fetchURL, to)
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}

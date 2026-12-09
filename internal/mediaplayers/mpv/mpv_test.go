@@ -76,6 +76,20 @@ func TestFileReadyUsesObservedDuration(t *testing.T) {
 	}
 }
 
+func TestCreateCmdSeparatesFilePathFromOptions(t *testing.T) {
+	player := New(util.NewLogger(), "", "")
+
+	cmd, err := player.createCmd("--script=/tmp/evil.lua")
+	if err != nil {
+		t.Fatalf("createCmd: %v", err)
+	}
+
+	args := cmd.Args
+	if len(args) < 2 || args[len(args)-2] != "--" || args[len(args)-1] != "--script=/tmp/evil.lua" {
+		t.Fatalf("expected payload to be separated by --, got %v", args)
+	}
+}
+
 func TestExtractLaunchErrorMessage(t *testing.T) {
 	content := "[   0.036][e][ipc] Could not bind IPC socket\n[   0.040][e][file] Cannot open file '/tmp/missing.mkv': No such file or directory\n[   0.041][e][stream] Failed to open /tmp/missing.mkv.\n"
 

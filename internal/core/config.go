@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"seanime/internal/constants"
 	"seanime/internal/util"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/viper"
@@ -17,18 +19,21 @@ import (
 type Config struct {
 	Version string
 	Server  struct {
-		Host            string
-		Port            int
-		Offline         bool
-		UseBinaryPath   bool // Makes $SEANIME_WORKING_DIR point to the binary's directory
-		Systray         bool
-		DoHUrl          string
-		Password        string
-		SecureMode      string   // empty = current baseline defaults, "hardened" opts into a stricter passwordless boundary, "lax" disables baseline request-boundary restrictions, "strict" includes hardened plus extra restrictions
-		AccessAllowlist []string // Additional remote hosts/origins allowed through the passwordless API/events boundary
-		TrustedProxies  []string // Explicit reverse proxies allowed to supply forwarded client IP/host/proto headers
-		ExternalURL     string   // Canonical public URL used for proxy-aware secure cookies and request normalization
-		Tls             struct {
+		Host              string
+		Port              int
+		Offline           bool
+		UseBinaryPath     bool // Makes $SEANIME_WORKING_DIR point to the binary's directory
+		Systray           bool
+		DoHUrl            string
+		Password          string
+		SecureMode        string   // empty = current baseline defaults, "hardened" opts into a stricter passwordless boundary, "lax" disables baseline request-boundary restrictions, "strict" includes hardened plus extra restrictions
+		AccessAllowlist   []string // Additional remote hosts/origins allowed through the passwordless API/events boundary
+		TrustedProxies    []string // Explicit reverse proxies allowed to supply forwarded client IP/host/proto headers
+		ExternalURL       string   // Canonical public URL used for proxy-aware secure cookies and request normalization
+		InternalURL       string   // Address used when the server fetches its own API, e.g. http://127.0.0.1:43211
+		BasePath          string   // Subpath Seanime is served from, e.g. /seanime
+		TrustedAuthHeader string   // Opt-in header set by a trusted reverse proxy to authenticate requests
+		Tls               struct {
 			Enabled  bool
 			CertPath string
 			KeyPath  string
@@ -192,26 +197,30 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 		viper.Set("server.port", defaultPort)
 		portChanged = true
 	}
+	passwordChanged := false
 	if flags.Password != "" {
 		viper.Set("server.password", flags.Password)
+		passwordChanged = true
 		logger.Info().Msg("app: Set server password")
 	}
 	if flags.DisablePassword {
 		viper.Set("server.password", "")
+		passwordChanged = true
 		logger.Info().Msg("app: Disabled server password")
 	}
 
-	// Write config if host or port changed
-	if hostChanged || portChanged {
+	// Write config if host, port or password changed
+	if hostChanged || portChanged || passwordChanged {
 		if err := viper.WriteConfig(); err != nil {
-			logger.Warn().Err(err).Msg("app: Failed to update config with new host/port")
+			logger.Warn().Err(err).Msg("app: Failed to update config with new host/port/password")
 		} else {
 			logger.Info().
 				Bool("hostChanged", hostChanged).
 				Bool("portChanged", portChanged).
+				Bool("passwordChanged", passwordChanged).
 				Str("host", defaultHost).
 				Int("port", defaultPort).
-				Msg("app: Updated config with new host/port")
+				Msg("app: Updated config with new host/port/password")
 		}
 	}
 
@@ -233,6 +242,7 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 
 	// Expand the values, replacing environment variables
 	expandEnvironmentValues(cfg)
+	cfg.Server.BasePath = NormalizeBasePath(cfg.Server.BasePath)
 	cfg.Data.AppDataDir = dataDir
 	cfg.Data.WorkingDir = os.Getenv("SEANIME_WORKING_DIR")
 
@@ -261,6 +271,30 @@ func (cfg *Config) GetServerAddr(df ...string) string {
 	return fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 }
 
+// NormalizeBasePath returns a clean subpath such as /seanime, or "" for the root.
+func NormalizeBasePath(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "/" {
+		return ""
+	}
+	if !strings.HasPrefix(raw, "/") {
+		raw = "/" + raw
+	}
+	if strings.ContainsAny(raw, "?#\\\"'<>") {
+		return ""
+	}
+	for _, r := range raw {
+		if r <= ' ' {
+			return ""
+		}
+	}
+	clean := path.Clean(raw)
+	if clean == "/" {
+		return ""
+	}
+	return clean
+}
+
 func (cfg *Config) GetServerURI(df ...string) string {
 	scheme := "http"
 	if cfg.Server.Tls.Enabled {
@@ -273,7 +307,7 @@ func (cfg *Config) GetServerURI(df ...string) string {
 			pAddr = fmt.Sprintf("%s://%s:%d", scheme, df[0], cfg.Server.Port)
 		}
 	}
-	return pAddr
+	return pAddr + NormalizeBasePath(cfg.Server.BasePath)
 }
 
 func getWorkingDir(useBinaryPath bool) (string, error) {

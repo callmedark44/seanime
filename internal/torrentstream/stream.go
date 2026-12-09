@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anacrolix/torrent"
 	"github.com/samber/mo"
 )
 
@@ -103,7 +102,7 @@ func (r *Repository) dropStalePlaybackTorrent(stream *playbackTorrent) {
 	}
 
 	infoHash := stream.Torrent.InfoHash()
-	if r.client.currentTorrent.IsPresent() && r.client.currentTorrent.MustGet().InfoHash() == infoHash {
+	if current, ok := r.client.getCurrentTorrent(); ok && current.InfoHash() == infoHash {
 		return
 	}
 	if prepared, ok := r.preloadedStream.Get(); ok && prepared.Torrent.InfoHash() == infoHash {
@@ -292,8 +291,7 @@ func (r *Repository) StartStream(ctx context.Context, opts *StartStreamOptions) 
 	//
 	// Set current file & torrent
 	//
-	r.client.currentFile = mo.Some(torrentToStream.File)
-	r.client.currentTorrent = mo.Some(torrentToStream.Torrent)
+	r.client.setCurrentStream(torrentToStream.Torrent, torrentToStream.File)
 	r.client.ResetBaselines()
 	r.resetPreloadFlag()
 	r.client.cleanupActiveTorrentFiles()
@@ -302,7 +300,7 @@ func (r *Repository) StartStream(ctx context.Context, opts *StartStreamOptions) 
 
 	go func() {
 		// Add multi-file torrents to the history so the next episode can reuse them
-		if len(r.client.currentTorrent.MustGet().Files()) > 1 {
+		if current, ok := r.client.getCurrentTorrent(); ok && len(current.Files()) > 1 {
 			historyTorrent := torrentToStream.AnimeTorrent
 			if historyTorrent == nil {
 				historyTorrent = opts.Torrent
@@ -350,13 +348,19 @@ func (r *Repository) StartStream(ctx context.Context, opts *StartStreamOptions) 
 		// Direct stream
 		//
 		case PlaybackTypeNativePlayer:
+			currentTorrent, currentFile, ok := r.client.getCurrentStream()
+			if !ok {
+				r.logger.Error().Msg("torrentstream: Torrent or file is no longer available")
+				r.sendStateEvent(eventLoadingFailed)
+				return
+			}
 			readyCh, err = r.directStreamManager.PlayTorrentStream(ctx, directstream.PlayTorrentStreamOptions{
 				ClientId:      opts.ClientId,
 				EpisodeNumber: opts.EpisodeNumber,
 				AnidbEpisode:  opts.AniDBEpisode,
 				Media:         media.ToBaseAnime(),
-				Torrent:       r.client.currentTorrent.MustGet(),
-				File:          r.client.currentFile.MustGet(),
+				Torrent:       currentTorrent,
+				File:          currentFile,
 				DownloadDir:   r.GetDownloadDir(),
 				OnTerminate: func() {
 					_ = r.StopStream(true)
@@ -552,9 +556,8 @@ func (r *Repository) StopStream(fromNativePlayer ...bool) error {
 	r.client.repository.logger.Debug().Msg("torrentstream: Handling media player stopped event")
 	// This is to prevent the client from downloading the whole torrent when the user stops watching
 	// Also, the torrent might be a batch - so we don't want to download the whole thing
-	if r.client.currentTorrent.IsPresent() {
-		currentTorrent := r.client.currentTorrent.MustGet()
-		shouldDrop := r.client.currentTorrentStatus.ProgressPercentage < 70
+	if currentTorrent, ok := r.client.getCurrentTorrent(); ok {
+		shouldDrop := r.client.getTorrentStatus().ProgressPercentage < 70
 
 		// Don't drop if this is the prepared torrent
 		if r.preloadedStream.IsPresent() {
@@ -573,9 +576,7 @@ func (r *Repository) StopStream(fromNativePlayer ...bool) error {
 		}
 		r.client.repository.logger.Debug().Msg("torrentstream: Resetting current torrent and status")
 	}
-	r.client.currentTorrent = mo.None[*torrent.Torrent]()        // Reset the current torrent
-	r.client.currentFile = mo.None[*torrent.File]()              // Reset the current file
-	r.client.currentTorrentStatus = TorrentStatus{}              // Reset the torrent status
+	r.client.clearCurrentStream()
 	r.client.repository.sendStateEvent(eventTorrentStopped, nil) // Send torrent stopped event
 	r.client.repository.mediaPlayerRepository.Stop()             // Stop the media player gracefully if it's running
 	r.client.mu.Unlock()
@@ -812,8 +813,7 @@ func (r *Repository) cancelPreparedStream() {
 			prepared.CancelFunc()
 		}
 		// Drop the prepared torrent if it's not the current one
-		if r.client.currentTorrent.IsAbsent() ||
-			r.client.currentTorrent.MustGet().InfoHash() != prepared.Torrent.InfoHash() {
+		if current, ok := r.client.getCurrentTorrent(); !ok || current.InfoHash() != prepared.Torrent.InfoHash() {
 			infoHash := prepared.Torrent.InfoHash()
 			prepared.Torrent.Drop()
 			r.client.removeTorrentFiles(infoHash)
@@ -825,11 +825,11 @@ func (r *Repository) cancelPreparedStream() {
 // waitForReadyToStream blocks until the client is ready to stream or the context is cancelled.
 // It uses piece state changes and a 250 ms ticker to poll readiness.
 func (r *Repository) waitForReadyToStream(ctx context.Context, clientId string, checkOpenActive bool, startTime time.Time) (firstUsefulBytesTime time.Duration, err error) {
-	if r.client.torrentClient.IsAbsent() || r.client.currentTorrent.IsAbsent() {
+	t, ok := r.client.getCurrentTorrent()
+	if r.client.torrentClient.IsAbsent() || !ok {
 		return 0, errors.New("torrent is absent")
 	}
 
-	t := r.client.currentTorrent.MustGet()
 	sub := t.SubscribePieceStateChanges()
 	defer sub.Close()
 
@@ -847,7 +847,7 @@ func (r *Repository) waitForReadyToStream(ctx context.Context, clientId string, 
 			return firstUsefulBytesTime, nil
 		}
 
-		if r.client.torrentClient.IsAbsent() || r.client.currentTorrent.IsAbsent() || r.client.currentTorrent.MustGet().InfoHash() != t.InfoHash() {
+		if current, ok := r.client.getCurrentTorrent(); r.client.torrentClient.IsAbsent() || !ok || current.InfoHash() != t.InfoHash() {
 			return 0, errors.New("torrent was dropped or changed")
 		}
 
@@ -869,10 +869,10 @@ func (r *Repository) waitForReadyToStream(ctx context.Context, clientId string, 
 }
 
 func (r *Repository) logDiagnostics(startLaunchTime time.Time, torrentSelection time.Duration, metadataRetrieval time.Duration, firstUsefulBytes time.Duration) {
-	if r.client.currentTorrent.IsAbsent() {
+	t, ok := r.client.getCurrentTorrent()
+	if !ok {
 		return
 	}
-	t := r.client.currentTorrent.MustGet()
 	totalLaunchTime := time.Since(startLaunchTime)
 	peerCountAtReady := len(t.PeerConns())
 

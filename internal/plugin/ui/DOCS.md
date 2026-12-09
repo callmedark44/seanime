@@ -1,5 +1,50 @@
 # Code
 
+## Offcanvas panels
+
+`tray.offcanvas` renders a side panel with plugin-provided content.
+
+```js
+let panelOpen = false
+ctx.registerEventHandler("panel-toggled", (event) => {
+    panelOpen = event.open
+    tray.update()
+})
+
+const panel = tray.offcanvas({
+    trigger: tray.button("Open details"),
+    title: "Details",
+    description: "Extra information",
+    side: "right", // top, right, bottom, left
+    size: "md",    // sm, md, lg, xl, full
+    open: panelOpen,
+    onOpenChange: "panel-toggled",
+    items: [tray.text("Panel content")],
+    footer: [tray.text("Footer content")],
+})
+```
+
+`onOpenChange` is the name of an event handler registered with `ctx.registerEventHandler`.
+For controlled usage, pass `open` and update it from the handler as shown above.
+
+## Manga watcher support
+
+Manga auto-download polls the chapter list of the provider selected for each manga (or the
+server default provider). Provider extensions do not need a separate watcher API, but their
+chapter output must be watcher-friendly:
+
+- `ChapterDetails.ID` must be stable for the same chapter across refreshes.
+- `ChapterDetails.Chapter` must contain the numeric chapter number (`"12"`, `"12.5"`). Specials
+  such as `"S1"` are ignored by auto-download.
+- Return the complete chapter list, newest and oldest, not only the latest chapter.
+- Keep provider authentication inside the extension; the downloader calls the normal provider
+  interface.
+
+Because each manga can select its own provider in the manga reader, a plugin can offer a
+different source per series without changing global settings. A plugin that discovers chapters
+outside the normal provider refresh should expose them through `GetChapters` so the next poll
+sees them.
+
 ## Dev notes for the plugin UI
 
 Avoid

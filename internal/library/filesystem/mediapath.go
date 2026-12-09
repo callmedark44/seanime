@@ -49,18 +49,25 @@ func SeparateFilePath(path string, prefixPath string) *SeparatedFilePath {
 //	fmt.Println(fp) // file.mkv
 //	fmt.Println(dirs) // [to]
 func SeparateFilePathS(path string, potentialPrefixes []string) *SeparatedFilePath {
-	// Sort prefix paths by length in descending order
-	sort.Slice(potentialPrefixes, func(i, j int) bool {
-		return len(potentialPrefixes[i]) > len(potentialPrefixes[j])
+	// Sort a copy: callers share this slice across parallel workers.
+	prefixes := append([]string(nil), potentialPrefixes...)
+	sort.Slice(prefixes, func(i, j int) bool {
+		return len(prefixes[i]) > len(prefixes[j])
 	})
 
 	// Check each prefix path, and remove the first match from the path
 	prefixPath := ""
-	for _, p := range potentialPrefixes {
+	for _, p := range prefixes {
 		// Normalize the paths for comparison only
 		if strings.HasPrefix(util.NormalizePath(path), util.NormalizePath(p)) {
+			rest := path[len(p):]
+			// Require a path-separator boundary so /media/anime does not match /media/anime2/x.
+			if rest != "" && !strings.HasPrefix(rest, "/") && !strings.HasPrefix(rest, "\\") &&
+				!strings.HasSuffix(p, "/") && !strings.HasSuffix(p, "\\") {
+				continue
+			}
 			// Remove the prefix from the path
-			path = path[len(p):]
+			path = rest
 			prefixPath = p
 			break
 		}

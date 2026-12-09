@@ -204,6 +204,11 @@ func (s *httpBaseStream) loadPlaybackInfo(streamType player.PlaybackType) (ret *
 			Episode:           s.episode,
 			Media:             s.media,
 			EntryListData:     entryListData,
+			LocalFile:         s.localFile,
+		}
+
+		if s.localFile != nil && s.shouldProcessMediaOnServer() {
+			playbackInfo.SubtitleTracks = loadLocalSubtitleTracksForPath(s.logger, s.localFile.Path)
 		}
 
 		// VideoCore needs server-side MKV metadata and subtitle extraction.
@@ -311,6 +316,22 @@ func (s *httpBaseStream) getStreamHandler(outer Stream) http.Handler {
 			s.logger.Error().Int("status", resp.StatusCode).Str("range", rangeHeader).Msg("directstream(http): CDN returned non-2xx status")
 			http.Error(w, fmt.Sprintf("CDN error: %d", resp.StatusCode), resp.StatusCode)
 			return
+		}
+
+		// A ranged request must be answered with the matching partial content,
+		// otherwise the body would be written to the cache at the wrong offset
+		if rangeHeader != "" {
+			if resp.StatusCode != http.StatusPartialContent {
+				s.logger.Error().Int("status", resp.StatusCode).Str("range", rangeHeader).Msg("directstream(http): CDN ignored range request")
+				http.Error(w, "CDN did not honor range request", http.StatusBadGateway)
+				return
+			}
+			contentRange := resp.Header.Get("Content-Range")
+			if !strings.HasPrefix(contentRange, fmt.Sprintf("bytes %d-", ra.Start)) {
+				s.logger.Error().Str("contentRange", contentRange).Str("range", rangeHeader).Msg("directstream(http): CDN returned mismatched Content-Range")
+				http.Error(w, "CDN returned mismatched range", http.StatusBadGateway)
+				return
+			}
 		}
 
 		// Copy response headers

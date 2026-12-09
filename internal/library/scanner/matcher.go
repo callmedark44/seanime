@@ -340,6 +340,7 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 	m.ScanSummaryLogger.LogDebug(lf, fmt.Sprintf("Extracted metadata: season=%d, part=%d, year=%d", fileSeason, filePart, fileYear))
 
 	bestScore := 0.0
+	bestSeasonPartScore := math.Inf(-1)
 	var bestMedia *anime.NormalizedMedia
 
 	// We filter candidates using token index
@@ -503,8 +504,17 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 			}
 		}
 
-		if currentScore > bestScore {
+		better := currentScore > bestScore
+		if currentScore == bestScore && bestMedia != nil {
+			if seasonPartScore != bestSeasonPartScore {
+				better = seasonPartScore > bestSeasonPartScore
+			} else {
+				better = media.ID < bestMedia.ID
+			}
+		}
+		if better {
 			bestScore = currentScore
+			bestSeasonPartScore = seasonPartScore
 			bestMedia = media
 		}
 	}

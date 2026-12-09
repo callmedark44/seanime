@@ -6,6 +6,7 @@ import (
 	hibiketorrent "seanime/internal/extension/hibike/torrent"
 
 	"github.com/goccy/go-json"
+	"gorm.io/gorm/clause"
 )
 
 func GetTorrentstreamHistory(db *db.Database, mId int) (*hibiketorrent.AnimeTorrent, *hibiketorrent.BatchEpisodeFiles, error) {
@@ -46,15 +47,25 @@ func InsertTorrentstreamHistory(db *db.Database, mId int, torrent *hibiketorrent
 		}
 	}
 
-	// Get current history
+	if db.UniqueIndexesReady() {
+		// Upsert on media_id so concurrent inserts cannot create duplicate rows
+		return db.Gorm().Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "media_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"torrent", "batch_episode_files", "updated_at"}),
+		}).Create(&models.TorrentstreamHistory{
+			MediaId:           mId,
+			Torrent:           bytes,
+			BatchEpisodeFiles: filesBytes,
+		}).Error
+	}
+
+	// Pre-migration fallback (no unique index yet)
 	var history models.TorrentstreamHistory
 	if err := db.Gorm().Where("media_id = ?", mId).First(&history).Error; err == nil {
-		// Update the history
 		history.Torrent = bytes
 		history.BatchEpisodeFiles = filesBytes
 		return db.Gorm().Save(&history).Error
 	}
-
 	return db.Gorm().Create(&models.TorrentstreamHistory{
 		MediaId:           mId,
 		Torrent:           bytes,

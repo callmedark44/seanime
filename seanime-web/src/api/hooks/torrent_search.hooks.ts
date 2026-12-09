@@ -15,11 +15,12 @@ export function useSearchTorrent(variables: SearchTorrent_Variables, enabled: bo
     })
 }
 
-export function useGetAutoSelectProfile() {
+export function useGetAutoSelectProfile(mediaId?: number) {
+    const query = mediaId ? `?mediaId=${mediaId}` : ""
     return useServerQuery<Anime_AutoSelectProfile>({
-        endpoint: API_ENDPOINTS.TORRENT_SEARCH.GetAutoSelectProfile.endpoint,
+        endpoint: API_ENDPOINTS.TORRENT_SEARCH.GetAutoSelectProfile.endpoint + query,
         method: API_ENDPOINTS.TORRENT_SEARCH.GetAutoSelectProfile.methods[0],
-        queryKey: [API_ENDPOINTS.TORRENT_SEARCH.GetAutoSelectProfile.key],
+        queryKey: [API_ENDPOINTS.TORRENT_SEARCH.GetAutoSelectProfile.key, mediaId ?? 0],
         enabled: true,
     })
 }
@@ -37,13 +38,14 @@ export function useSaveAutoSelectProfile() {
     })
 }
 
-export function useDeleteAutoSelectProfile() {
+export function useDeleteAutoSelectProfile(mediaId?: number) {
     const queryClient = useQueryClient()
+    const query = mediaId ? `?mediaId=${mediaId}` : ""
 
     return useServerMutation<boolean>({
-        endpoint: API_ENDPOINTS.TORRENT_SEARCH.DeleteAutoSelectProfile.endpoint,
+        endpoint: API_ENDPOINTS.TORRENT_SEARCH.DeleteAutoSelectProfile.endpoint + query,
         method: API_ENDPOINTS.TORRENT_SEARCH.DeleteAutoSelectProfile.methods[0],
-        mutationKey: [API_ENDPOINTS.TORRENT_SEARCH.DeleteAutoSelectProfile.key],
+        mutationKey: [API_ENDPOINTS.TORRENT_SEARCH.DeleteAutoSelectProfile.key, mediaId ?? 0],
         onSuccess: async () => {
             await queryClient.invalidateQueries({ queryKey: [API_ENDPOINTS.TORRENT_SEARCH.GetAutoSelectProfile.key] })
         },

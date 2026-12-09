@@ -85,7 +85,7 @@ func populateCleanupTestData(t *testing.T, database *Database) {
 
 	for i := 0; i < 1000; i++ {
 		history := &models.TorrentstreamHistory{
-			MediaId: i % 10,
+			MediaId: i,
 			Torrent: []byte(fmt.Sprintf("torrent data %d - %s", i, generateCleanupTestData(50000))),
 		}
 		err := database.Gorm().Create(history).Error

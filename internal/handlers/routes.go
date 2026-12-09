@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"seanime/internal/core"
+	seanimeutil "seanime/internal/util"
 	util "seanime/internal/util/proxies"
 	"strings"
 	"time"
@@ -118,6 +119,38 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 	e.Use(headMethodMiddleware)
 
 	e.GET("/events", h.webSocketEventHandler)
+
+	// Serve manga downloads (authenticated when a server password is set)
+	if app.Config.Manga.DownloadDir != "" {
+		app.Logger.Info().Msgf("app: Manga downloads path: %s", app.Config.Manga.DownloadDir)
+		staticHandler := echo.StaticDirectoryHandler(
+			echo.MustSubFS(e.Filesystem, app.Config.Manga.DownloadDir),
+			!e.EnablePathUnescapingStaticFiles,
+		)
+		e.Add(http.MethodGet, "/manga-downloads*", func(c echo.Context) error {
+			p := c.Param("*")
+			// Packed chapter entry: "<Title>/<chapter>.cbz/<entry>"
+			if archiveRel, entryName, ok := splitChapterArchivePath(p); ok {
+				return serveChapterArchiveEntry(c, app, archiveRel, entryName)
+			}
+			if !seanimeutil.IsJXLPath(p) {
+				return staticHandler(c)
+			}
+			file, err := core.OpenMangaDownloadFile(app.Config.Manga.DownloadDir, p)
+			if err != nil {
+				return echo.ErrNotFound
+			}
+			defer file.Close()
+			if seanimeutil.AcceptsJXL(c.Request().Header.Get(echo.HeaderAccept)) {
+				return c.Stream(http.StatusOK, "image/jxl", file)
+			}
+			data, contentType, err := seanimeutil.TranscodeJXL(file)
+			if err != nil {
+				return echo.ErrInternalServerError
+			}
+			return c.Blob(http.StatusOK, contentType, data)
+		}, h.OptionalAuthMiddleware)
+	}
 
 	v1 := e.Group("/api").Group("/v1")
 
@@ -324,6 +357,14 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 	// Updates
 	//
 
+	//
+	// Database migrations
+	//
+
+	v1.GET("/migrations/unique-indexes", h.HandleGetUniqueIndexMigration)
+	v1.POST("/migrations/unique-indexes", h.HandleRunUniqueIndexMigration)
+	v1.POST("/migrations/unique-indexes/decline", h.HandleDeclineUniqueIndexMigration)
+
 	v1.GET("/latest-update", h.HandleGetLatestUpdate)
 	v1.GET("/changelog", h.HandleGetChangelog)
 	v1.POST("/install-update", h.HandleInstallLatestUpdate)
@@ -349,6 +390,14 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 	v1.POST("/playback-manager/next-episode", h.HandlePlaybackPlayNextEpisode)
 	v1.GET("/playback-manager/next-episode", h.HandlePlaybackGetNextEpisode)
 	v1.POST("/playback-manager/autoplay-next-episode", h.HandlePlaybackAutoPlayNextEpisode)
+
+	// DLNA casting
+	v1.GET("/cast/dlna/devices", h.HandleGetDLNADevices)
+	v1.POST("/cast/dlna/connect", h.HandleConnectDLNADevice)
+	v1.POST("/cast/dlna/disconnect", h.HandleDisconnectDLNADevice)
+	v1.POST("/cast/dlna/load", h.HandleLoadMediaOnDLNADevice)
+	v1.POST("/cast/dlna/control", h.HandleControlDLNADevice)
+	v1.GET("/cast/dlna/status", h.HandleGetDLNAStatus)
 	v1.POST("/playback-manager/play", h.HandlePlaybackPlayVideo)
 	v1.POST("/playback-manager/play-random", h.HandlePlaybackPlayRandomVideo)
 	//------------
@@ -424,6 +473,9 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 	v1Manga.POST("/download-queue/stop", h.HandleStopMangaDownloadQueue)
 	v1Manga.DELETE("/download-queue", h.HandleClearAllChapterDownloadQueue)
 	v1Manga.POST("/download-queue/reset-errored", h.HandleResetErroredChapterDownloadQueue)
+	v1Manga.GET("/auto-download", h.HandleGetMangaAutoDownloadEntries)
+	v1Manga.POST("/auto-download", h.HandleAddMangaAutoDownloadEntry)
+	v1Manga.DELETE("/auto-download/:mediaId", h.HandleDeleteMangaAutoDownloadEntry)
 
 	v1Manga.POST("/search", h.HandleMangaManualSearch)
 	v1Manga.POST("/manual-mapping/preview", h.HandlePreviewMangaMapping)
@@ -533,12 +585,24 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 	v1Extensions.POST("/plugin-permissions/grant", h.HandleGrantPluginPermissions)
 
 	//
+	// OPDS
+	//
+	v1OPDS := v1.Group("/opds")
+	v1OPDS.GET("", h.HandleOPDSRoot)
+	v1OPDS.GET("/", h.HandleOPDSRoot)
+	v1OPDS.GET("/downloads", h.HandleOPDSDownloads)
+	v1OPDS.GET("/media/:id", h.HandleOPDSMedia)
+	v1OPDS.GET("/page", h.HandleOPDSPage)
+
+	//
 	// Continuity
 	//
 	v1Continuity := v1.Group("/continuity")
 	v1Continuity.PATCH("/item", h.HandleUpdateContinuityWatchHistoryItem)
 	v1Continuity.GET("/item/:id", h.HandleGetContinuityWatchHistoryItem)
 	v1Continuity.GET("/history", h.HandleGetContinuityWatchHistory)
+	v1Continuity.PATCH("/manga", h.HandleUpdateContinuityMangaHistoryItem)
+	v1Continuity.GET("/manga/:id", h.HandleGetContinuityMangaHistoryItem)
 
 	//
 	// Sync
@@ -676,7 +740,7 @@ func headMethodMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 				c.Request().Method = http.MethodHead
 			}() // Restore method after
 
-			// Call the next handler and then clear the response body
+			// Call the next handler once as GET, then stop
 			if err := next(c); err != nil {
 				if err.Error() == echo.ErrMethodNotAllowed.Error() {
 					return c.NoContent(http.StatusOK)
@@ -684,6 +748,8 @@ func headMethodMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 
 				return err
 			}
+
+			return nil
 		}
 
 		return next(c)

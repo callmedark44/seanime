@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"testing"
+
+	"github.com/gen2brain/jpegxl"
 )
 
 func TestDetectImageFormatAndDimensions_StandardPNG(t *testing.T) {
@@ -120,5 +123,96 @@ func TestDetectImageFormatAndDimensions_AVIF(t *testing.T) {
 	}
 	if w != 1024 || h != 768 {
 		t.Errorf("expected 1024x768, got %dx%d", w, h)
+	}
+}
+
+func TestIsJXLPath(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"chapter.cbz/01.jxl", true},
+		{"page.JXL", true},
+		{"page.jpg", false},
+		{"chapter.jxl.cbz", false},
+	} {
+		if got := IsJXLPath(tc.path); got != tc.want {
+			t.Errorf("IsJXLPath(%q) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestTranscodeJXL(t *testing.T) {
+	opaque := image.NewRGBA(image.Rect(0, 0, 24, 32))
+	draw.Draw(opaque, opaque.Bounds(), &image.Uniform{C: color.RGBA{R: 200, G: 10, B: 10, A: 255}}, image.Point{}, draw.Src)
+
+	withAlpha := image.NewRGBA(image.Rect(0, 0, 24, 32))
+	draw.Draw(withAlpha, withAlpha.Bounds(), &image.Uniform{C: color.RGBA{R: 10, G: 10, B: 200, A: 128}}, image.Point{}, draw.Src)
+
+	for _, tc := range []struct {
+		name     string
+		img      image.Image
+		wantType string
+	}{
+		{"opaque", opaque, "image/jpeg"},
+		{"alpha", withAlpha, "image/png"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var jxl bytes.Buffer
+			if err := jpegxl.Encode(&jxl, tc.img, jpegxl.Options{Lossless: true}); err != nil {
+				t.Fatalf("failed to encode JXL: %v", err)
+			}
+
+			data, contentType, err := TranscodeJXL(&jxl)
+			if err != nil {
+				t.Fatalf("TranscodeJXL failed: %v", err)
+			}
+			if contentType != tc.wantType {
+				t.Errorf("content type = %q, want %q", contentType, tc.wantType)
+			}
+			cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+			if err != nil {
+				t.Fatalf("transcoded output is not decodable: %v", err)
+			}
+			if cfg.Width != 24 || cfg.Height != 32 {
+				t.Errorf("dimensions = %dx%d, want 24x32", cfg.Width, cfg.Height)
+			}
+		})
+	}
+}
+
+func TestDetectImageFormatAndDimensions_JXL(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 16, 24))
+	var buf bytes.Buffer
+	if err := jpegxl.Encode(&buf, img, jpegxl.Options{Lossless: true}); err != nil {
+		t.Fatalf("failed to encode JXL: %v", err)
+	}
+
+	w, h, format, err := DetectImageFormatAndDimensions(buf.Bytes(), "http://example.com/test.jxl")
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if w != 16 || h != 24 {
+		t.Errorf("expected 16x24, got %dx%d", w, h)
+	}
+	if format != "jxl" {
+		t.Errorf("expected jxl, got '%q'", format)
+	}
+}
+
+func TestAcceptsJXL(t *testing.T) {
+	for _, tc := range []struct {
+		accept string
+		want   bool
+	}{
+		{"image/avif,image/webp,image/jxl,image/*,*/*;q=0.8", true},
+		{"image/*", false},
+		{"image/jxl;q=0.9", true},
+		{"image/avif,image/webp,*/*;q=0.8", false},
+		{"", false},
+	} {
+		if got := AcceptsJXL(tc.accept); got != tc.want {
+			t.Errorf("AcceptsJXL(%q) = %v, want %v", tc.accept, got, tc.want)
+		}
 	}
 }

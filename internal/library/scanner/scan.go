@@ -27,6 +27,10 @@ import (
 	lop "github.com/samber/lo/parallel"
 )
 
+// ScanMu serializes library scans across every entry point (manual, auto,
+// plugin) so two scans cannot overwrite each other's saved results.
+var ScanMu sync.Mutex
+
 type Scanner struct {
 	DirPath                    string
 	OtherDirPaths              []string
@@ -180,11 +184,15 @@ func (scn *Scanner) Scan(ctx context.Context) (lfs []*anime.LocalFile, err error
 			}
 
 			for _, path := range retrievedPaths {
-				if _, ok := retrievedPathMap[util.NormalizePath(path)]; !ok {
-					mu.Lock()
-					paths = append(paths, path)
+				normPath := util.NormalizePath(path)
+				mu.Lock()
+				if _, ok := retrievedPathMap[normPath]; ok {
 					mu.Unlock()
+					continue
 				}
+				retrievedPathMap[normPath] = struct{}{}
+				paths = append(paths, path)
+				mu.Unlock()
 			}
 		}(dirPath, i)
 	}

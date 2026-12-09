@@ -1,3 +1,4 @@
+import { withBasePath } from "@/api/client/server-url"
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
 import { defineSchema, Field, Form } from "@/components/ui/form"
 import { Modal } from "@/components/ui/modal"
@@ -29,7 +30,7 @@ export function ServerAuth() {
                     const hash = sha256(data.password)
                     setAuthToken(hash)
                     React.startTransition(() => {
-                        window.location.href = "/"
+                        window.location.href = withBasePath("/")
                         setLoading(false)
                     })
                 }}

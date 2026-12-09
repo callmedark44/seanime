@@ -35,6 +35,10 @@ out/
 ./assets/
 
 test/testdata/**/*.json
+!test/testdata/
+!test/testdata/AnimeCollection.json
+!test/testdata/AnimeCollectionWithRelations.json
+!test/testdata/MangaCollection.json
 test/sample
 test/providers.json
 test/db.json

@@ -5,8 +5,18 @@ import (
 	"seanime/internal/library/anime"
 	"testing"
 
+	"github.com/5rahim/habari"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestNewLocalFileParsedData_EpisodeRange(t *testing.T) {
+	data := anime.NewLocalFileParsedData("Jujutsu Kaisen S01 - 01-13.mkv", &habari.Metadata{
+		EpisodeNumber: []string{"01", "13"},
+	})
+
+	assert.Equal(t, "01", data.Episode)
+	assert.Equal(t, []string{"01", "13"}, data.EpisodeRange)
+}
 
 func TestNewLocalFile(t *testing.T) {
 

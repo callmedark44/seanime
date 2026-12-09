@@ -1,3 +1,4 @@
+import { getAppPathname } from "@/api/client/server-url"
 import { CustomBackgroundImage } from "@/app/(main)/_features/custom-ui/custom-background-image"
 import Template from "@/app/template"
 import { AppErrorBoundary } from "@/components/shared/app-error-boundary"
@@ -22,7 +23,7 @@ export const Route = createRootRouteWithContext<{
 })
 
 function RootComponent() {
-    if (typeof window !== "undefined" && window.location.pathname === "/embed-player") {
+    if (typeof window !== "undefined" && getAppPathname() === "/embed-player") {
         return <Outlet />
     }
 

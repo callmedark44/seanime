@@ -1,7 +1,9 @@
+import { withBasePath } from "@/api/client/server-url"
 import { API_ENDPOINTS } from "@/api/generated/endpoints"
 import { useGetStatus } from "@/api/hooks/status.hooks"
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
 import { GettingStartedPage } from "@/app/(main)/_features/getting-started/getting-started-page"
+import { UniqueIndexMigrationModal } from "@/app/(main)/_features/migrations/unique-index-migration-modal"
 import { useServerStatus, useSetServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { LoadingOverlayWithLogo } from "@/components/shared/loading-overlay-with-logo"
 import { LuffyError } from "@/components/shared/luffy-error"
@@ -69,7 +71,7 @@ export function ServerDataWrapper(props: ServerDataWrapperProps) {
 
     React.useEffect(() => {
         if (resolvedServerStatus?.serverHasPassword && !password && pathname !== "/public/auth") {
-            window.location.href = "/public/auth"
+            window.location.href = withBasePath("/public/auth")
             console.warn("Redirecting to auth")
         }
     }, [resolvedServerStatus?.serverHasPassword, password, pathname])
@@ -119,7 +121,7 @@ export function ServerDataWrapper(props: ServerDataWrapperProps) {
     if (currentServerStatus.updating) {
         return <div className="container max-w-3xl py-10">
             <div className="mb-4 flex justify-center w-full">
-                <img src="/seanime-logo.png" alt="logo" className="w-14 h-auto" />
+                <img src={withBasePath("/seanime-logo.png")} alt="logo" className="w-14 h-auto" />
             </div>
             <p className="text-center text-lg">
                 Seanime is currently updating. Refresh the page once the update is complete and the connection has been reestablished.
@@ -141,7 +143,7 @@ export function ServerDataWrapper(props: ServerDataWrapperProps) {
                 <AppLayoutStack>
                     <div className="text-center space-y-4">
                         <div className="mb-4 flex justify-center w-full">
-                            <img src="/seanime-logo.png" alt="logo" className="w-24 h-auto" />
+                            <img src={withBasePath("/seanime-logo.png")} alt="logo" className="w-24 h-auto" />
                         </div>
                         <h3>Welcome!</h3>
                         <Button
@@ -172,7 +174,7 @@ export function ServerDataWrapper(props: ServerDataWrapperProps) {
                 <AppLayoutStack>
                     <div className="text-center space-y-4">
                         <div className="mb-4 flex justify-center w-full">
-                            <img src="/seanime-logo.png" alt="logo" className="w-24 h-auto" />
+                            <img src={withBasePath("/seanime-logo.png")} alt="logo" className="w-24 h-auto" />
                         </div>
                         <h3>Welcome!</h3>
                         <a
@@ -215,5 +217,10 @@ export function ServerDataWrapper(props: ServerDataWrapperProps) {
         </div>
     }
 
-    return children
+    return (
+        <>
+            {children}
+            <UniqueIndexMigrationModal />
+        </>
+    )
 }

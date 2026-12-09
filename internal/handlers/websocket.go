@@ -23,8 +23,10 @@ func (h *Handler) webSocketEventHandler(c echo.Context) error {
 		return c.JSON(http.StatusTooManyRequests, NewErrorResponse(errTooManyRequests))
 	}
 
-	// When a server password is set, require auth via query param
-	if h.App.Config.Server.Password != "" {
+	trustedAuth := h.trustedAuthRequest(req)
+
+	// When a server password is set, require auth via query param unless a trusted proxy authenticated the request
+	if !trustedAuth && h.App.Config.Server.Password != "" {
 		token := c.QueryParam("token")
 		if token != h.App.ServerPasswordHash {
 			authKey := authFailureRateLimitKey(req)
@@ -39,7 +41,7 @@ func (h *Handler) webSocketEventHandler(c echo.Context) error {
 
 	contextClientId := getContextClientId(c)
 
-	if h.App.Config.Server.Password == "" {
+	if !trustedAuth && h.App.Config.Server.Password == "" {
 		if !security.IsLax() && reqHasOriginMetadata(req) && !isRequestFromTrustedOrigin(req) && !isRequestFromAllowlistedOrigin(req, h.App.Config.Server.AccessAllowlist) {
 			return c.JSON(http.StatusForbidden, NewErrorResponse(errPrivilegedExecutionDenied))
 		}

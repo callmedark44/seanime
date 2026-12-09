@@ -283,6 +283,11 @@ func (a *App) SyncAnilistToSimulatedCollection() {
 
 // RefreshAnimeCollection queries Anilist for the user's collection
 func (a *App) RefreshAnimeCollection() (*anilist.AnimeCollection, error) {
+	// Serialize refreshes: cron, scans, playback and UI can trigger them concurrently,
+	// and an older AniList response must not overwrite a newer collection.
+	a.anilistRefreshMu.Lock()
+	defer a.anilistRefreshMu.Unlock()
+
 	go func() {
 		a.OnRefreshAnilistCollectionFuncs.Range(func(key string, f func()) bool {
 			go f()

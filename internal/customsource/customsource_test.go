@@ -343,6 +343,46 @@ func TestMergeAnimeEntries(t *testing.T) {
 	require.Equal(t, "Merged Anime", *currentList.Entries[0].Media.Title.UserPreferred)
 }
 
+// Verifies that a stored manga entry still reaches the collection when the provider refresh fails.
+// This is the restart case behind #905: the download folder still has the media ID, so the download
+// list must be able to resolve the stored title instead of only showing "Media <id>".
+func TestMergeMangaEntriesKeepsStoredMediaWhenProviderFails(t *testing.T) {
+	provider := &fakeCustomSourceProvider{
+		extensionIdentifier: 15,
+		mangaErr:            errors.New("extension unavailable"),
+	}
+	manager := newCustomSourceTestManager(t, customSourceTestExtension{
+		id:         "offline-manga-ext",
+		identifier: 15,
+		provider:   provider,
+	})
+
+	require.NoError(t, manager.SaveCustomSourceMangaEntries("offline-manga-ext", map[int]*anilist.MangaListEntry{
+		301: {
+			Status: new(anilist.MediaListStatusCurrent),
+			Media:  newBaseManga(301, "Stored Manga", "https://example.com/manga/301"),
+		},
+	}))
+
+	collection := &anilist.MangaCollection{
+		MediaListCollection: &anilist.MangaCollection_MediaListCollection{
+			Lists: []*anilist.MangaCollection_MediaListCollection_Lists{{
+				Status:  new(anilist.MediaListStatusPlanning),
+				Entries: []*anilist.MangaCollection_MediaListCollection_Lists_Entries{},
+			}},
+		},
+	}
+
+	manager.MergeMangaEntries(collection)
+	manager.MergeMangaEntries(collection)
+
+	mediaID := GenerateMediaId(15, 301)
+	entry, found := collection.GetListEntryFromMangaId(mediaID)
+	require.True(t, found)
+	require.Equal(t, mediaID, entry.Media.ID)
+	require.Equal(t, "Stored Manga", *entry.Media.Title.UserPreferred)
+}
+
 type customSourceTestExtension struct {
 	id         string
 	identifier int

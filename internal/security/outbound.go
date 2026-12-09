@@ -108,6 +108,35 @@ func SafeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	return SafeDialer().DialContext(ctx, network, address)
 }
 
+// SafeDialControlAlways rejects private addresses at connect time regardless of
+// security mode. Use it for clients whose URLs are already restricted by
+// ValidateOutboundUrlAlways (media/image proxies): allowing private addresses at
+// dial time would reopen the DNS-rebinding window the pre-connect check leaves.
+func SafeDialControlAlways(network, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	if !isPrivateNetworkAddr(addr) || netproxy.IsProxyEndpoint(address) {
+		return nil
+	}
+	return fmt.Errorf("private network access denied: %s", address)
+}
+
+// SafeDialContextAlways is SafeDialContext with the private-address check always enforced.
+func SafeDialContextAlways(ctx context.Context, network, address string) (net.Conn, error) {
+	dialer := &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   SafeDialControlAlways,
+	}
+	return dialer.DialContext(ctx, network, address)
+}
+
 func isPrivateNetworkAddr(addr netip.Addr) bool {
 	addr = addr.Unmap()
 	return addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() || addr.IsUnspecified()

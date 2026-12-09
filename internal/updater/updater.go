@@ -6,6 +6,7 @@ import (
 	"seanime/internal/util"
 	"seanime/internal/util/netproxy"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -30,6 +31,7 @@ type (
 		client         *http.Client
 		wsEventManager mo.Option[events.WSEventManagerInterface]
 		announcements  []Announcement
+		mu             sync.Mutex
 	}
 
 	Update struct {
@@ -75,11 +77,15 @@ func New(currVersion string, logger *zerolog.Logger, wsEventManager events.WSEve
 }
 
 func (u *Updater) GetLatestUpdate() (*Update, error) {
-	if !u.checkForUpdate {
+	u.mu.Lock()
+	check, channel := u.checkForUpdate, u.UpdateChannel
+	u.mu.Unlock()
+
+	if !check {
 		return nil, nil
 	}
 
-	rl, err := u.GetLatestRelease(u.UpdateChannel)
+	rl, err := u.GetLatestRelease(channel)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +121,9 @@ func (u *Updater) GetLatestUpdate() (*Update, error) {
 }
 
 func (u *Updater) ShouldRefetchReleases() {
+	u.mu.Lock()
 	u.hasCheckedForUpdate = false
+	u.mu.Unlock()
 
 	if u.wsEventManager.IsPresent() {
 		// Tell the client to send a request to fetch the latest release
@@ -124,21 +132,47 @@ func (u *Updater) ShouldRefetchReleases() {
 }
 
 func (u *Updater) SetEnabled(checkForUpdate bool) {
+	u.mu.Lock()
 	u.checkForUpdate = checkForUpdate
+	u.mu.Unlock()
+}
+
+func (u *Updater) GetUpdateChannel() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.UpdateChannel
+}
+
+func (u *Updater) SetUpdateChannel(channel string) {
+	u.mu.Lock()
+	u.UpdateChannel = channel
+	u.mu.Unlock()
+}
+
+func (u *Updater) getLatestRelease() *Release {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.LatestRelease
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // GetLatestRelease returns the latest release from the specified channel.
 func (u *Updater) GetLatestRelease(channel string) (*Release, error) {
+	u.mu.Lock()
 	if u.hasCheckedForUpdate {
-		return u.LatestRelease, nil
+		release := u.LatestRelease
+		u.mu.Unlock()
+		return release, nil
 	}
+	u.mu.Unlock()
 
 	fallbackChannel, ok := u.fetchGithubStatus()
 	// if github is down, use fallback channel
 	if !ok {
+		u.mu.Lock()
 		u.UpdateChannel = fallbackChannel
+		u.mu.Unlock()
 		channel = fallbackChannel
 	}
 
@@ -147,7 +181,9 @@ func (u *Updater) GetLatestRelease(channel string) (*Release, error) {
 		return nil, err
 	}
 
+	u.mu.Lock()
 	u.hasCheckedForUpdate = true
 	u.LatestRelease = release
+	u.mu.Unlock()
 	return release, nil
 }

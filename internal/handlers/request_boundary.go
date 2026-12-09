@@ -35,13 +35,13 @@ func createRequestBoundaryView(req *http.Request) requestBoundaryView {
 
 	host := strings.TrimSpace(req.Host)
 	if view.trustedProxy {
-		if forwardedHost := firstForwardedValue(req.Header.Get("X-Forwarded-Host")); forwardedHost != "" {
+		// The nearest proxy appends its values last, so the rightmost value is the
+		// one we can trust; the leftmost one is client-supplied.
+		if forwardedHost := lastForwardedValue(req.Header.Get("X-Forwarded-Host")); forwardedHost != "" {
 			host = forwardedHost
 		}
-		if forwardedFor := firstForwardedValue(req.Header.Get("X-Forwarded-For")); forwardedFor != "" {
-			if clientIP, ok := parseIPToken(forwardedFor); ok {
-				view.clientIP = clientIP
-			}
+		if clientIP, ok := forwardedClientIP(req.Header.Get("X-Forwarded-For")); ok {
+			view.clientIP = clientIP
 		}
 	}
 
@@ -59,7 +59,8 @@ func createRequestBoundaryView(req *http.Request) requestBoundaryView {
 		view.scheme = "https"
 	}
 	if view.trustedProxy {
-		if forwardedProto := strings.ToLower(firstForwardedValue(req.Header.Get("X-Forwarded-Proto"))); forwardedProto == "http" || forwardedProto == "https" {
+		// The leftmost value is the scheme the browser used; it only affects cookie flags.
+		if forwardedProto := strings.ToLower(strings.TrimSpace(strings.SplitN(req.Header.Get("X-Forwarded-Proto"), ",", 2)[0])); forwardedProto == "http" || forwardedProto == "https" {
 			view.scheme = forwardedProto
 		}
 	}
@@ -67,17 +68,31 @@ func createRequestBoundaryView(req *http.Request) requestBoundaryView {
 	return view
 }
 
-func firstForwardedValue(raw string) string {
-	if raw == "" {
-		return ""
-	}
-
+// forwardedClientIP returns the first address from the right that is not a trusted proxy.
+func forwardedClientIP(raw string) (netip.Addr, bool) {
 	parts := strings.Split(raw, ",")
-	if len(parts) == 0 {
-		return ""
+	for i := len(parts) - 1; i >= 0; i-- {
+		addr, ok := parseIPToken(parts[i])
+		if !ok {
+			continue
+		}
+		if isTrustedProxyAddr(addr) {
+			continue
+		}
+		return addr, true
 	}
+	return netip.Addr{}, false
+}
 
-	return strings.TrimSpace(parts[0])
+// lastForwardedValue returns the rightmost non-empty value of a forwarded header.
+func lastForwardedValue(raw string) string {
+	parts := strings.Split(raw, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		if v := strings.TrimSpace(parts[i]); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func parseIPToken(raw string) (netip.Addr, bool) {

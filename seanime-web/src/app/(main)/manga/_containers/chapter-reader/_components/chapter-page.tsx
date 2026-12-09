@@ -1,8 +1,10 @@
 import { HibikeManga_ChapterPage, Manga_PageContainer } from "@/api/generated/types"
+import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { useMangaReaderUtils } from "@/app/(main)/manga/_lib/handle-manga-utils"
 import { IconButton } from "@/components/ui/button"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { logger } from "@/lib/helpers/debug"
+import { useLanczosImage } from "@/lib/image/use-lanczos-image"
 import { HIDE_IMAGES } from "@/types/constants.ts"
 import React from "react"
 import { FaRedo } from "react-icons/fa"
@@ -54,6 +56,12 @@ export function ChapterPage(props: ChapterPageProps) {
 
     const { isLoaded, isLoading, hasError, retry } = useImageLoadStatus(ref, isReady, pageUrl)
 
+    // Re-render the page at its displayed size with Lanczos (all CPU threads)
+    // when the user enabled high-quality image resizing.
+    const serverStatus = useServerStatus()
+    const lanczosEnabled = !!serverStatus?.settings?.app?.enableLanczosImageResize
+    const originalSizeRef = useLanczosImage(ref, pageUrl, lanczosEnabled && !HIDE_IMAGES, isLoaded)
+
     useUpdateEffect(() => {
         if (isLoaded && onFinishedLoading) {
             onFinishedLoading()
@@ -64,7 +72,9 @@ export function ChapterPage(props: ChapterPageProps) {
         if (!isLoaded || !onPageDimensions) return
         const image = ref.current
         if (!image || image.naturalWidth <= 0 || image.naturalHeight <= 0) return
-        onPageDimensions(index, image.naturalWidth, image.naturalHeight)
+        // Report the original dimensions: the displayed bitmap may be a resized copy.
+        const original = originalSizeRef.current
+        onPageDimensions(index, original?.width ?? image.naturalWidth, original?.height ?? image.naturalHeight)
     }, [isLoaded, index, onPageDimensions])
 
     if (!page) return null

@@ -5,6 +5,7 @@ import (
 	"seanime/internal/database/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func (db *Database) GetDebridTorrentItems() ([]*models.DebridTorrentItem, error) {
@@ -46,6 +47,14 @@ func (db *Database) InsertDebridTorrentItem(item *models.DebridTorrentItem) erro
 }
 
 func (db *Database) UpsertDebridTorrentItem(item *models.DebridTorrentItem) error {
+	if db.UniqueIndexesReady() {
+		return db.gormdb.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "torrent_item_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"destination", "provider", "media_id", "updated_at"}),
+		}).Create(item).Error
+	}
+
+	// Pre-migration fallback (no unique index yet)
 	var existing models.DebridTorrentItem
 	err := db.gormdb.Where("torrent_item_id = ?", item.TorrentItemID).First(&existing).Error
 	if err == nil {
@@ -56,7 +65,6 @@ func (db *Database) UpsertDebridTorrentItem(item *models.DebridTorrentItem) erro
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
-
 	return db.gormdb.Create(item).Error
 }
 

@@ -1,6 +1,7 @@
 import { getServerBaseUrl } from "@/api/client/server-url"
 import { HibikeManga_ChapterDetails, Manga_MediaDownloadData } from "@/api/generated/types"
 import { useServerHMACAuth, useServerStatus } from "@/app/(main)/_hooks/use-server-status"
+import { createServerPasswordHMACAuth } from "@/lib/server/hmac-auth"
 import { DataGridRowSelectedEvent } from "@/components/ui/datagrid/use-datagrid-row-selection"
 import { RowSelectionState } from "@tanstack/react-table"
 import React from "react"
@@ -55,8 +56,10 @@ export function useMangaReaderUtils() {
             return url
         }
 
-        return `${getServerBaseUrl()}/manga-downloads/${url}`
-    }, [tokenQueryParam, localPageToken])
+        const downloadPath = `/manga-downloads/${url}`
+        const downloadToken = password ? createServerPasswordHMACAuth(password).generateTokenSync(downloadPath) : ""
+        return `${getServerBaseUrl()}${downloadPath}${downloadToken ? `?token=${encodeURIComponent(downloadToken)}` : ""}`
+    }, [tokenQueryParam, localPageToken, password])
 
     return {
         isReady: (!serverStatus?.serverHasPassword) || (!!password && !!tokenQueryParam),

@@ -244,8 +244,12 @@ func (h *Handler) HandleGetAnimeCollectionSchedule(c echo.Context) error {
 		anime.ClearScheduleCache()
 	})
 
-	if ret, ok := anime.GetScheduleCache(); ok {
-		return h.RespondWithData(c, ret)
+	hostLibrary, fromNakama := h.App.NakamaManager.GetHostAnimeLibrary(c.Request().Context())
+
+	if !fromNakama {
+		if ret, ok := anime.GetScheduleCache(); ok {
+			return h.RespondWithData(c, ret)
+		}
 	}
 
 	animeSchedule, err := h.App.AnilistPlatformRef.Get().GetAnimeAiringSchedule(c.Request().Context())
@@ -257,10 +261,15 @@ func (h *Handler) HandleGetAnimeCollectionSchedule(c echo.Context) error {
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}
+	if fromNakama && hostLibrary != nil && hostLibrary.AnimeCollection != nil {
+		animeCollection = hostLibrary.AnimeCollection
+	}
 
 	ret := anime.GetScheduleItems(animeSchedule, animeCollection)
 
-	anime.SetScheduleCache(ret)
+	if !fromNakama {
+		anime.SetScheduleCache(ret)
+	}
 
 	return h.RespondWithData(c, ret)
 }

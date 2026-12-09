@@ -1,3 +1,4 @@
+import { getAppPathname } from "@/api/client/server-url"
 import { buildSeaQuery } from "@/api/client/requests"
 import { API_ENDPOINTS } from "@/api/generated/endpoints"
 import { Anime_Entry, Manga_Entry, Nullish } from "@/api/generated/types"
@@ -85,7 +86,7 @@ function getEntryPreloadTarget(href: Nullish<string>): EntryPreloadTarget | unde
     const id = url.searchParams.get("id")
     if (!id) return undefined
 
-    const pathname = normalizePath(url.pathname)
+    const pathname = normalizePath(getAppPathname(url.pathname))
     if (pathname === "/entry") return { type: "anime", id }
     if (pathname === "/manga/entry") return { type: "manga", id }
 

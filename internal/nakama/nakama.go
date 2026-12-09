@@ -78,7 +78,9 @@ type Manager struct {
 	reqClient         *req.Client
 	watchPartyManager *WatchPartyManager
 
-	previousPath string // latest file streamed by the peer - real path on the host
+	previousPath         string // latest file streamed by the peer - real path on the host
+	nextStreamMu         sync.Mutex
+	nextStreamPlayCancel func()
 
 	// Client settings
 	clientId        string

@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"seanime/internal/api/anilist"
+	"seanime/internal/security"
 	"seanime/internal/updater"
 	"seanime/internal/util"
 	"strconv"
@@ -68,6 +69,10 @@ func (h *Handler) HandleDownloadTorrentFile(c echo.Context) error {
 
 	if err := h.guardStrictFilesystemPath(c, b.Destination); err != nil {
 		return err
+	}
+
+	if !util.IsSubdirectoryOfAny(h.App.Settings.GetLibrary().GetLibraryPaths(), b.Destination) {
+		return h.RespondWithError(c, errors.New("destination path is not a library path"))
 	}
 
 	contextClientId := getContextClientId(c)
@@ -148,8 +153,32 @@ func downloadTorrentFile(url string, dest string) (err error) {
 
 	defer util.HandlePanicInModuleWithError("handlers/download/downloadTorrentFile", &err)
 
+	parsedURL, err := urlpkg.Parse(url)
+	if err != nil {
+		return err
+	}
+	if parsedURL.Scheme != "http" && parsedURL.Scheme != "https" {
+		return fmt.Errorf("unsupported URL scheme")
+	}
+	if err := security.ValidateOutboundUrlAlways(url); err != nil {
+		return err
+	}
+
+	client := &http.Client{
+		Transport: &http.Transport{
+			Proxy:       http.ProxyFromEnvironment,
+			DialContext: security.SafeDialContextAlways,
+		},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			return security.ValidateOutboundUrlAlways(req.URL.String())
+		},
+	}
+
 	// Get the data
-	resp, err := http.Get(url)
+	resp, err := client.Get(url)
 	if err != nil {
 		return err
 	}

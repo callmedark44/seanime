@@ -93,7 +93,8 @@ type LibrarySettings struct {
 	OpenWebURLOnStart               bool   `gorm:"column:open_web_url_on_start" json:"openWebURLOnStart"`
 	RefreshLibraryOnStart           bool   `gorm:"column:refresh_library_on_start" json:"refreshLibraryOnStart"`
 	// v2.1+
-	AutoPlayNextEpisode bool `gorm:"column:auto_play_next_episode" json:"autoPlayNextEpisode"`
+	AutoPlayNextEpisode              bool `gorm:"column:auto_play_next_episode" json:"autoPlayNextEpisode"`
+	AutoPlayNextEpisodeSkipCountdown bool `gorm:"column:auto_play_next_episode_skip_countdown" json:"autoPlayNextEpisodeSkipCountdown"`
 	// v2.2+
 	EnableWatchContinuity    bool         `gorm:"column:enable_watch_continuity" json:"enableWatchContinuity"`
 	LibraryPaths             LibraryPaths `gorm:"column:library_paths;type:text" json:"libraryPaths"`
@@ -188,6 +189,12 @@ type MangaSettings struct {
 	AutoUpdateProgress     bool         `gorm:"column:manga_auto_update_progress" json:"mangaAutoUpdateProgress"`
 	LocalSourceDirectory   string       `gorm:"column:manga_local_source_directory" json:"mangaLocalSourceDirectory"`
 	LocalSourceDirectories LibraryPaths `gorm:"column:manga_local_source_directories;type:text" json:"mangaLocalSourceDirectories"`
+	AutoDownloadEnabled    bool         `gorm:"column:manga_auto_download_enabled" json:"mangaAutoDownloadEnabled"`
+	AutoDownloadInterval   int          `gorm:"column:manga_auto_download_interval" json:"mangaAutoDownloadInterval"`
+	// DownloadAsJXL converts downloaded panels to JPEG XL before saving.
+	DownloadAsJXL bool `gorm:"column:manga_download_as_jxl" json:"mangaDownloadAsJXL"`
+	// DownloadAsCBZ packs each downloaded chapter into a CBZ archive.
+	DownloadAsCBZ bool `gorm:"column:manga_download_as_cbz" json:"mangaDownloadAsCBZ"`
 }
 
 type MediaPlayerSettings struct {
@@ -319,7 +326,16 @@ type AutoDownloaderProfile struct {
 
 type AutoSelectProfile struct {
 	BaseModel
-	Value []byte `gorm:"column:value" json:"value"`
+	MediaID int    `gorm:"column:media_id;index" json:"mediaId"`
+	Value   []byte `gorm:"column:value" json:"value"`
+}
+
+// DbMigration records user decisions about optional database migrations.
+// Status is "declined" or "completed" for a named migration.
+type DbMigration struct {
+	BaseModel
+	Name   string `gorm:"column:name;uniqueIndex" json:"name"`
+	Status string `gorm:"column:status" json:"status"`
 }
 
 type AutoDownloaderItem struct {
@@ -460,6 +476,7 @@ type ChapterDownloadQueueItem struct {
 	MediaID       int    `gorm:"column:media_id" json:"mediaId"`
 	ChapterID     string `gorm:"column:chapter_id" json:"chapterId"`
 	ChapterNumber string `gorm:"column:chapter_number" json:"chapterNumber"`
+	MangaTitle    string `gorm:"column:manga_title" json:"mangaTitle"`
 	PageData      []byte `gorm:"column:page_data" json:"pageData"` // Contains map of page index to page details
 	Status        string `gorm:"column:status" json:"status"`
 }
@@ -554,6 +571,13 @@ type MangaChapterContainer struct {
 	Data      []byte `gorm:"column:data" json:"data"`
 }
 
+type MangaAutoDownloadEntry struct {
+	BaseModel
+	MediaID         int     `gorm:"column:media_id;uniqueIndex" json:"mediaId"`
+	BaselineChapter float64 `gorm:"column:baseline_chapter" json:"baselineChapter"`
+	BaselineSet     bool    `gorm:"column:baseline_set" json:"baselineSet"`
+}
+
 // +---------------------+
 // |  Online streaming   |
 // +---------------------+
@@ -574,6 +598,7 @@ type DebridSettings struct {
 	Enabled  bool   `gorm:"column:enabled" json:"enabled"`
 	Provider string `gorm:"column:provider" json:"provider"`
 	ApiKey   string `gorm:"column:api_key" json:"apiKey"`
+	BaseUrl  string `gorm:"column:base_url" json:"baseUrl"`
 	//FallbackToDebridStreamingView bool   `gorm:"column:fallback_to_debrid_streaming_view" json:"fallbackToDebridStreamingView"` // DEPRECATED
 	IncludeDebridStreamInLibrary bool   `gorm:"column:include_debrid_stream_in_library" json:"includeDebridStreamInLibrary"`
 	StreamAutoSelect             bool   `gorm:"column:stream_auto_select" json:"streamAutoSelect"`

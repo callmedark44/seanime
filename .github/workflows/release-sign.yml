@@ -1,0 +1,48 @@
+name: Sign Release Assets
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to sign (e.g. v2.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.1'
+
+      - name: Sign release assets
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::UPDATE_SIGNING_KEY secret is not configured"
+            exit 1
+          fi
+          printf '%s' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update-signing-key.pem"
+          chmod 600 "$RUNNER_TEMP/update-signing-key.pem"
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/assets" --clobber
+          find "$RUNNER_TEMP/assets" -name '*.sig' -delete
+          go build -o "$RUNNER_TEMP/sign_release" ./codegen/sign_release
+          for f in "$RUNNER_TEMP"/assets/*; do
+            [ -f "$f" ] || continue
+            "$RUNNER_TEMP/sign_release" -key "$RUNNER_TEMP/update-signing-key.pem" "$f"
+          done
+          gh release upload "$TAG" "$RUNNER_TEMP"/assets/*.sig --clobber

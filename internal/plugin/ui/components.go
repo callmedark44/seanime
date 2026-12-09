@@ -394,6 +394,34 @@ func (c *ComponentManager) jsModal(call goja.FunctionCall) goja.Value {
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+var offcanvasComponentProps = []ComponentProp{
+	{Name: "trigger", Type: "any", Required: false},
+	{Name: "title", Type: "string", Required: false, Validate: validateType("string")},
+	{Name: "description", Type: "string", Required: false, Validate: validateType("string")},
+	{Name: "items", Type: "array", Required: false},
+	{Name: "footer", Type: "array", Required: false},
+	{Name: "open", Type: "boolean", Required: false, Default: false, Validate: validateType("boolean")},
+	{Name: "onOpenChange", Type: "string", Required: false, Validate: validateType("string")},
+	{Name: "side", Type: "string", Required: false, Default: "right", Validate: validateType("string")},
+	{Name: "size", Type: "string", Required: false, Default: "md", Validate: validateType("string")},
+	{Name: "className", Type: "string", Required: false, Validate: validateType("string")},
+}
+
+// jsOffcanvas
+//
+//	Example:
+//	const panel = tray.offcanvas({
+//		trigger: tray.button("Open panel"),
+//		title: "Panel Title",
+//		items: [tray.text("Panel content")],
+//		side: "right",
+//	})
+func (c *ComponentManager) jsOffcanvas(call goja.FunctionCall) goja.Value {
+	return defineComponent(c.ctx.vm, call, "offcanvas", offcanvasComponentProps)
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 var dropdownMenuComponentProps = []ComponentProp{
 	{Name: "trigger", Type: "any", Required: true},
 	{Name: "items", Type: "array", Required: true},

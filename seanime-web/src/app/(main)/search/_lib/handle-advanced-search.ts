@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from "@/api/generated/endpoints"
 import { AL_ListAnime, AL_ListManga } from "@/api/generated/types"
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
 import { __advancedSearch_getValue, __advancedSearch_paramsAtom } from "@/app/(main)/search/_lib/advanced-search.atoms"
+import { getAdvancedSearchSort } from "@/app/(main)/search/_lib/advanced-search-sort"
 import { getTitleSearchVariants } from "@/app/(main)/search/_lib/advanced-search-variants"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { useAtomValue } from "jotai/react"
@@ -38,8 +39,7 @@ export function useAnilistAdvancedSearch() {
                     averageScore_greater: __advancedSearch_getValue(params.minScore) !== undefined
                         ? __advancedSearch_getValue(params.minScore)
                         : undefined,
-                    sort: (params.title?.length && params.title.length > 0) ? ["SEARCH_MATCH",
-                        ...(__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"])] : (__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"]),
+                    sort: getAdvancedSearchSort(params.title, __advancedSearch_getValue(params.sorting)),
                     status: params.sorting?.includes("START_DATE_DESC") ? (__advancedSearch_getValue(params.status)
                         ?.filter((n: string) => n !== "NOT_YET_RELEASED") || ["FINISHED", "RELEASING"]) : __advancedSearch_getValue(params.status),
                     isAdult: params.isAdult,
@@ -95,8 +95,7 @@ export function useAnilistAdvancedSearch() {
                     averageScore_greater: __advancedSearch_getValue(params.minScore) !== undefined
                         ? __advancedSearch_getValue(params.minScore)
                         : undefined,
-                    sort: (params.title?.length && params.title.length > 0) ? ["SEARCH_MATCH",
-                        ...(__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"])] : (__advancedSearch_getValue(params.sorting) || ["SCORE_DESC"]),
+                    sort: getAdvancedSearchSort(params.title, __advancedSearch_getValue(params.sorting)),
                     status: params.sorting?.includes("START_DATE_DESC") ? (__advancedSearch_getValue(params.status)
                         ?.filter((n: string) => n !== "NOT_YET_RELEASED") || ["FINISHED", "RELEASING"]) : __advancedSearch_getValue(params.status),
                     countryOfOrigin: __advancedSearch_getValue(params.countryOfOrigin),

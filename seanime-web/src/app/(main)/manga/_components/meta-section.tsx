@@ -1,4 +1,5 @@
 import { AL_MangaDetailsById_Media, Manga_Entry } from "@/api/generated/types"
+import { useAddMangaAutoDownloadEntry, useDeleteMangaAutoDownloadEntry, useGetMangaAutoDownloadEntries } from "@/api/hooks/manga.hooks"
 import {
     AnimeEntryRankings,
     MediaEntryAudienceScore,
@@ -23,7 +24,7 @@ import { getCustomSourceExtensionId, getCustomSourceMediaSiteUrl, isCustomSource
 import { ThemeMediaPageInfoBoxSize, useThemeSettings } from "@/lib/theme/theme-hooks"
 import React from "react"
 import { BiDotsVerticalRounded, BiExtension } from "react-icons/bi"
-import { LuExternalLink } from "react-icons/lu"
+import { LuDownload, LuExternalLink } from "react-icons/lu"
 import { SiAnilist, SiMyanimelist } from "react-icons/si"
 
 
@@ -31,6 +32,11 @@ export function MetaSection(props: { entry: Manga_Entry | undefined, details: AL
 
     const { entry, details, detailsLoading } = props
     const ts = useThemeSettings()
+
+    const { data: autoDownloadIds } = useGetMangaAutoDownloadEntries()
+    const { mutate: addAutoDownload } = useAddMangaAutoDownloadEntry()
+    const { mutate: removeAutoDownload } = useDeleteMangaAutoDownloadEntry(entry?.mediaId ?? 0)
+    const isAutoDownloadEnabled = !!entry && !!autoDownloadIds?.includes(entry.mediaId)
 
     if (!entry?.media) return null
 
@@ -144,6 +150,11 @@ export function MetaSection(props: { entry: Manga_Entry | undefined, details: AL
                         >
                             Copy ID
                         </DropdownMenuItem>}
+                        <DropdownMenuItem
+                            onClick={() => isAutoDownloadEnabled ? removeAutoDownload(undefined) : addAutoDownload({ mediaId: entry.mediaId })}
+                        >
+                            <LuDownload /> {isAutoDownloadEnabled ? "Stop auto-downloading" : "Auto-download new chapters"}
+                        </DropdownMenuItem>
                         <PluginMangaPageDropdownItems media={entry.media} />
                     </DropdownMenu>
 

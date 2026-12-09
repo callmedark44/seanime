@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/rs/zerolog"
 )
@@ -21,7 +20,13 @@ type KeyframeIndex struct {
 
 	mu        sync.RWMutex
 	ready     sync.WaitGroup
+	readyOnce sync.Once
 	listeners []func(keyframes []float64)
+}
+
+// markReady signals that extraction finished, successfully or not.
+func (ki *KeyframeIndex) markReady() {
+	ki.readyOnce.Do(ki.ready.Done)
 }
 
 // Get returns the keyframe timestamp
@@ -108,19 +113,24 @@ func getOrExtractKeyframes(
 	kfCacheMu.Unlock()
 
 	go func() {
+		defer ki.markReady()
+
 		diskPath := filepath.Join(settings.StreamDir, hash, "keyframes.json")
 
 		// Try disk cache first
 		if err := getSavedInfo(diskPath, ki); err == nil {
 			logger.Trace().Msg("cassette: keyframes disk cache HIT")
-			ki.ready.Done()
 			return
 		}
 
 		// Extract from the file
-		if err := extractKeyframes(settings.FfprobePath, path, ki, hash, logger); err == nil {
-			saveInfo(diskPath, ki)
+		if err := extractKeyframes(settings.FfprobePath, path, ki, hash, logger); err != nil {
+			// Drop the poisoned entry so a later retry can try again
+			kfCache.Delete(hash)
+			logger.Error().Err(err).Msg("cassette: keyframe extraction failed")
+			return
 		}
+		saveInfo(diskPath, ki)
 	}()
 
 	ki.ready.Wait()
@@ -163,7 +173,6 @@ func extractKeyframes(
 	buf := make([]float64, 0, 1000)
 	batchSize := 100
 	flushed := int32(0)
-	var readyDone atomic.Bool
 
 	flush := func(final bool) {
 		if len(buf) == 0 && !final {
@@ -171,10 +180,7 @@ func extractKeyframes(
 		}
 		ki.append(buf)
 		flushed += int32(len(buf))
-		if !readyDone.Load() {
-			readyDone.Store(true)
-			ki.ready.Done()
-		}
+		ki.markReady()
 		buf = buf[:0]
 		// After the first 500 keyframes increase batch size to reduce
 		// listener overhead on long files

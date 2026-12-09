@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"seanime/internal/util"
@@ -13,51 +12,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDownloadTorrentFileUsesContentDispositionFilename(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Disposition", `attachment; filename="[SubsPlease] Example - 01.torrent"`)
-		_, _ = w.Write([]byte("torrent-data"))
-	}))
-	defer server.Close()
+func TestGetTorrentFileNameUsesContentDispositionFilename(t *testing.T) {
+	resp := &http.Response{Header: http.Header{}}
+	resp.Header.Set("Content-Disposition", `attachment; filename="[SubsPlease] Example - 01.torrent"`)
 
-	dest := t.TempDir()
-	require.NoError(t, downloadTorrentFile(server.URL+"/download/12345", dest))
-
-	content, err := os.ReadFile(filepath.Join(dest, "[SubsPlease] Example - 01.torrent"))
-	require.NoError(t, err)
-	require.Equal(t, "torrent-data", string(content))
-
-	_, err = os.Stat(filepath.Join(dest, "12345"))
-	require.ErrorIs(t, err, os.ErrNotExist)
+	require.Equal(t, "[SubsPlease] Example - 01.torrent", getTorrentFileName(resp, "http://example.com/download/12345"))
 }
 
-func TestDownloadTorrentFileFallsBackToURLFilename(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("torrent-data"))
-	}))
-	defer server.Close()
+func TestGetTorrentFileNameFallsBackToURLFilename(t *testing.T) {
+	resp := &http.Response{Header: http.Header{}}
 
-	dest := t.TempDir()
-	require.NoError(t, downloadTorrentFile(server.URL+"/download/%5BGroup%5D%20Example.torrent?token=123", dest))
-
-	content, err := os.ReadFile(filepath.Join(dest, "[Group] Example.torrent"))
-	require.NoError(t, err)
-	require.Equal(t, "torrent-data", string(content))
+	require.Equal(t, "[Group] Example.torrent", getTorrentFileName(resp, "http://example.com/download/%5BGroup%5D%20Example.torrent?token=123"))
 }
 
-func TestDownloadTorrentFileAddsTorrentExtensionForTorrentContent(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/x-bittorrent")
-		_, _ = w.Write([]byte("torrent-data"))
-	}))
-	defer server.Close()
+func TestGetTorrentFileNameAddsTorrentExtensionForTorrentContent(t *testing.T) {
+	resp := &http.Response{Header: http.Header{}}
+	resp.Header.Set("Content-Type", "application/x-bittorrent")
 
+	require.Equal(t, "12345.torrent", getTorrentFileName(resp, "http://example.com/download/12345"))
+}
+
+func TestDownloadTorrentFileRejectsPrivateNetworkURL(t *testing.T) {
 	dest := t.TempDir()
-	require.NoError(t, downloadTorrentFile(server.URL+"/download/12345", dest))
 
-	content, err := os.ReadFile(filepath.Join(dest, "12345.torrent"))
-	require.NoError(t, err)
-	require.Equal(t, "torrent-data", string(content))
+	err := downloadTorrentFile("http://127.0.0.1:9/file.torrent", dest)
+	require.ErrorContains(t, err, "private network access denied")
 }
 
 func TestValidateMacAppArchive(t *testing.T) {

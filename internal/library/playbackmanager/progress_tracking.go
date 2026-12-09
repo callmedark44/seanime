@@ -502,7 +502,7 @@ func (pm *PlaybackManager) getStreamPlaybackState(status *mediaplayer.PlaybackSt
 		MediaId:              currentStreamMedia.GetID(),
 		Filename:             cmp.Or(status.Filename, "Stream"),
 		CompletionPercentage: status.CompletionPercentage,
-		CanPlayNext:          false, // DEVNOTE: This is not used for streams
+		CanPlayNext:          pm.hasNextStreamPlay(),
 	}
 }
 

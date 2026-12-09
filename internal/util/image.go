@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"image"
 	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"path/filepath"
 	"strings"
 
+	"github.com/gen2brain/jpegxl"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
@@ -63,6 +66,60 @@ func isJpeg(buf []byte) bool {
 	return len(buf) >= 3 && buf[0] == 0xFF && buf[1] == 0xD8 && buf[2] == 0xFF
 }
 
+// IsJXLPath reports whether path names a JPEG XL file.
+func IsJXLPath(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".jxl")
+}
+
+// AcceptsJXL reports whether an Accept header advertises JPEG XL support.
+func AcceptsJXL(accept string) bool {
+	for _, part := range strings.Split(accept, ",") {
+		mediaType := strings.TrimSpace(strings.SplitN(part, ";", 2)[0])
+		if mediaType == "image/jxl" {
+			return true
+		}
+	}
+	return false
+}
+
+// TranscodeJXL decodes a JPEG XL image and re-encodes it to a format browsers can render.
+// JPEG XL is not supported by Chromium, so JXL pages cannot be streamed as-is.
+// EncodeJXL decodes any registered image format and re-encodes it as JPEG XL.
+// It returns the encoded data and the image dimensions.
+func EncodeJXL(r io.Reader) ([]byte, int, int, error) {
+	img, _, err := image.Decode(r)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+
+	var buf bytes.Buffer
+	if err := jpegxl.Encode(&buf, img); err != nil {
+		return nil, 0, 0, err
+	}
+
+	bounds := img.Bounds()
+	return buf.Bytes(), bounds.Dx(), bounds.Dy(), nil
+}
+
+func TranscodeJXL(r io.Reader) ([]byte, string, error) {
+	img, err := jpegxl.Decode(r)
+	if err != nil {
+		return nil, "", err
+	}
+
+	var buf bytes.Buffer
+	if o, ok := img.(interface{ Opaque() bool }); ok && !o.Opaque() {
+		if err := png.Encode(&buf, img); err != nil {
+			return nil, "", err
+		}
+		return buf.Bytes(), "image/png", nil
+	}
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		return nil, "", err
+	}
+	return buf.Bytes(), "image/jpeg", nil
+}
+
 func guessImageFormat(buf []byte) string {
 	if len(buf) < 4 {
 		return ""
@@ -91,6 +148,10 @@ func guessImageFormat(buf []byte) string {
 	if (buf[0] == 'I' && buf[1] == 'I' && buf[2] == '*') || (buf[0] == 'M' && buf[1] == 'M' && buf[2] == '*') {
 		return "tiff"
 	}
+	// JPEG XL: codestream or container box
+	if (buf[0] == 0xFF && buf[1] == 0x0A) || (len(buf) >= 12 && string(buf[4:8]) == "JXL ") {
+		return "jxl"
+	}
 	return ""
 }
 
@@ -116,6 +177,9 @@ func guessFormatFromURL(url string) string {
 	}
 	if strings.Contains(url, ".tiff") {
 		return "tiff"
+	}
+	if strings.Contains(url, ".jxl") {
+		return "jxl"
 	}
 	return ""
 }

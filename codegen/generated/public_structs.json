@@ -28321,6 +28321,17 @@
         "comments": []
       },
       {
+        "name": "mangaHistoryFileCacheBucket",
+        "jsonName": "mangaHistoryFileCacheBucket",
+        "goType": "filecache.Bucket",
+        "typescriptType": "Filecache_Bucket",
+        "usedTypescriptType": "Filecache_Bucket",
+        "usedStructName": "filecache.Bucket",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
         "name": "externalPlayerEpisodeDetails",
         "jsonName": "externalPlayerEpisodeDetails",
         "goType": "",
@@ -28476,6 +28487,184 @@
         "usedTypescriptType": "DB_Database",
         "usedStructName": "db.Database",
         "required": false,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/continuity/manga_history.go",
+    "filename": "manga_history.go",
+    "name": "MangaHistoryItem",
+    "formattedName": "Continuity_MangaHistoryItem",
+    "package": "continuity",
+    "fields": [
+      {
+        "name": "MediaId",
+        "jsonName": "mediaId",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Provider",
+        "jsonName": "provider",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ChapterId",
+        "jsonName": "chapterId",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ChapterNumber",
+        "jsonName": "chapterNumber",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "PageIndex",
+        "jsonName": "pageIndex",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "TotalPages",
+        "jsonName": "totalPages",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "TimeAdded",
+        "jsonName": "timeAdded",
+        "goType": "time.Time",
+        "typescriptType": "string",
+        "usedStructName": "time.Time",
+        "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "TimeUpdated",
+        "jsonName": "timeUpdated",
+        "goType": "time.Time",
+        "typescriptType": "string",
+        "usedStructName": "time.Time",
+        "required": false,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/continuity/manga_history.go",
+    "filename": "manga_history.go",
+    "name": "MangaHistoryItemResponse",
+    "formattedName": "Continuity_MangaHistoryItemResponse",
+    "package": "continuity",
+    "fields": [
+      {
+        "name": "Item",
+        "jsonName": "item",
+        "goType": "MangaHistoryItem",
+        "typescriptType": "Continuity_MangaHistoryItem",
+        "usedTypescriptType": "Continuity_MangaHistoryItem",
+        "usedStructName": "continuity.MangaHistoryItem",
+        "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Found",
+        "jsonName": "found",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/continuity/manga_history.go",
+    "filename": "manga_history.go",
+    "name": "UpdateMangaHistoryItemOptions",
+    "formattedName": "Continuity_UpdateMangaHistoryItemOptions",
+    "package": "continuity",
+    "fields": [
+      {
+        "name": "MediaId",
+        "jsonName": "mediaId",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Provider",
+        "jsonName": "provider",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ChapterId",
+        "jsonName": "chapterId",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ChapterNumber",
+        "jsonName": "chapterNumber",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "PageIndex",
+        "jsonName": "pageIndex",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "TotalPages",
+        "jsonName": "totalPages",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
         "public": true,
         "comments": []
       }
@@ -29069,6 +29258,17 @@
         "comments": []
       },
       {
+        "name": "anilistRefreshMu",
+        "jsonName": "anilistRefreshMu",
+        "goType": "sync.Mutex",
+        "typescriptType": "Mutex",
+        "usedTypescriptType": "Mutex",
+        "usedStructName": "sync.Mutex",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
         "name": "ServerReady",
         "jsonName": "ServerReady",
         "goType": "bool",
@@ -29299,9 +29499,9 @@
         "name": "Server",
         "jsonName": "Server",
         "goType": "INTERNAL_Config_Server",
-        "inlineStructType": "struct{\nHost string\nPort int\nOffline bool\nUseBinaryPath bool\nSystray bool\nDoHUrl string\nPassword string\nSecureMode string\nAccessAllowlist []string\nTrustedProxies []string\nExternalURL string\nTls __STRUCT__}",
+        "inlineStructType": "struct{\nHost string\nPort int\nOffline bool\nUseBinaryPath bool\nSystray bool\nDoHUrl string\nPassword string\nSecureMode string\nAccessAllowlist []string\nTrustedProxies []string\nExternalURL string\nInternalURL string\nBasePath string\nTrustedAuthHeader string\nTls __STRUCT__}",
         "typescriptType": "INTERNAL_Config_Server",
-        "usedTypescriptType": "{ Host: string; Port: number; Offline: boolean; UseBinaryPath: boolean; Systray: boolean; DoHUrl: string; Password: string; SecureMode: string; AccessAllowlist: Array\u003cstring\u003e; TrustedProxies: Array\u003cstring\u003e; ExternalURL: string; Tls: { Enabled: boolean; CertPath: string; KeyPath: string; }; }",
+        "usedTypescriptType": "{ Host: string; Port: number; Offline: boolean; UseBinaryPath: boolean; Systray: boolean; DoHUrl: string; Password: string; SecureMode: string; AccessAllowlist: Array\u003cstring\u003e; TrustedProxies: Array\u003cstring\u003e; ExternalURL: string; InternalURL: string; BasePath: string; TrustedAuthHeader: string; Tls: { Enabled: boolean; CertPath: string; KeyPath: string; }; }",
         "usedStructName": "core.Config_Server",
         "required": true,
         "public": true,
@@ -29556,6 +29756,39 @@
         "public": true,
         "comments": [
           " Canonical public URL used for proxy-aware secure cookies and request normalization"
+        ]
+      },
+      {
+        "name": "InternalURL",
+        "jsonName": "InternalURL",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": [
+          " Address used when the server fetches its own API, e.g. http://127.0.0.1:43211"
+        ]
+      },
+      {
+        "name": "BasePath",
+        "jsonName": "BasePath",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": [
+          " Subpath Seanime is served from, e.g. /seanime"
+        ]
+      },
+      {
+        "name": "TrustedAuthHeader",
+        "jsonName": "TrustedAuthHeader",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": [
+          " Opt-in header set by a trusted reverse proxy to authenticate requests"
         ]
       },
       {
@@ -30300,6 +30533,35 @@
         "required": false,
         "public": false,
         "comments": []
+      },
+      {
+        "name": "sqlitePath",
+        "jsonName": "sqlitePath",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "isMemory",
+        "jsonName": "isMemory",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "uniqueIndexes",
+        "jsonName": "uniqueIndexes",
+        "goType": "atomic.Bool",
+        "typescriptType": "Bool",
+        "usedTypescriptType": "Bool",
+        "usedStructName": "atomic.Bool",
+        "required": false,
+        "public": false,
+        "comments": []
       }
     ],
     "comments": []
@@ -30663,6 +30925,15 @@
         "required": true,
         "public": true,
         "comments": []
+      },
+      {
+        "name": "EnableLanczosImageResize",
+        "jsonName": "enableLanczosImageResize",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
       }
     ],
     "comments": []
@@ -30849,6 +31120,15 @@
       {
         "name": "AutoPlayNextEpisode",
         "jsonName": "autoPlayNextEpisode",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "AutoPlayNextEpisodeSkipCountdown",
+        "jsonName": "autoPlayNextEpisodeSkipCountdown",
         "goType": "bool",
         "typescriptType": "boolean",
         "required": true,
@@ -31161,6 +31441,42 @@
         "typescriptType": "Models_LibraryPaths",
         "usedTypescriptType": "Models_LibraryPaths",
         "usedStructName": "models.LibraryPaths",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "AutoDownloadEnabled",
+        "jsonName": "mangaAutoDownloadEnabled",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "AutoDownloadInterval",
+        "jsonName": "mangaAutoDownloadInterval",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "DownloadAsJXL",
+        "jsonName": "mangaDownloadAsJXL",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "DownloadAsCBZ",
+        "jsonName": "mangaDownloadAsCBZ",
+        "goType": "bool",
+        "typescriptType": "boolean",
         "required": true,
         "public": true,
         "comments": []
@@ -31951,6 +32267,15 @@
     "package": "models",
     "fields": [
       {
+        "name": "MediaID",
+        "jsonName": "mediaId",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
         "name": "Value",
         "jsonName": "value",
         "goType": "string",
@@ -31961,6 +32286,40 @@
       }
     ],
     "comments": [],
+    "embeddedStructNames": [
+      "models.BaseModel"
+    ]
+  },
+  {
+    "filepath": "../internal/database/models/models.go",
+    "filename": "models.go",
+    "name": "DbMigration",
+    "formattedName": "Models_DbMigration",
+    "package": "models",
+    "fields": [
+      {
+        "name": "Name",
+        "jsonName": "name",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Status",
+        "jsonName": "status",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": [
+      " DbMigration records user decisions about optional database migrations.",
+      " Status is \"declined\" or \"completed\" for a named migration."
+    ],
     "embeddedStructNames": [
       "models.BaseModel"
     ]
@@ -32732,6 +33091,15 @@
         "comments": []
       },
       {
+        "name": "MangaTitle",
+        "jsonName": "mangaTitle",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
         "name": "PageData",
         "jsonName": "pageData",
         "goType": "string",
@@ -33212,6 +33580,46 @@
   {
     "filepath": "../internal/database/models/models.go",
     "filename": "models.go",
+    "name": "MangaAutoDownloadEntry",
+    "formattedName": "Models_MangaAutoDownloadEntry",
+    "package": "models",
+    "fields": [
+      {
+        "name": "MediaID",
+        "jsonName": "mediaId",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "BaselineChapter",
+        "jsonName": "baselineChapter",
+        "goType": "float64",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "BaselineSet",
+        "jsonName": "baselineSet",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": [],
+    "embeddedStructNames": [
+      "models.BaseModel"
+    ]
+  },
+  {
+    "filepath": "../internal/database/models/models.go",
+    "filename": "models.go",
     "name": "OnlinestreamMapping",
     "formattedName": "Models_OnlinestreamMapping",
     "package": "models",
@@ -33279,6 +33687,15 @@
       {
         "name": "ApiKey",
         "jsonName": "apiKey",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "BaseUrl",
+        "jsonName": "baseUrl",
         "goType": "string",
         "typescriptType": "string",
         "required": true,
@@ -36978,6 +37395,216 @@
     "comments": []
   },
   {
+    "filepath": "../internal/debrid/torrin/torrin.go",
+    "filename": "torrin.go",
+    "name": "Torrin",
+    "formattedName": "Torrin",
+    "package": "torrin",
+    "fields": [
+      {
+        "name": "baseUrl",
+        "jsonName": "baseUrl",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "apiKey",
+        "jsonName": "apiKey",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "client",
+        "jsonName": "client",
+        "goType": "http.Client",
+        "typescriptType": "Client",
+        "usedTypescriptType": "Client",
+        "usedStructName": "http.Client",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "logger",
+        "jsonName": "logger",
+        "goType": "zerolog.Logger",
+        "typescriptType": "Logger",
+        "usedTypescriptType": "Logger",
+        "usedStructName": "zerolog.Logger",
+        "required": false,
+        "public": false,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/debrid/torrin/torrin.go",
+    "filename": "torrin.go",
+    "name": "Job",
+    "formattedName": "Job",
+    "package": "torrin",
+    "fields": [
+      {
+        "name": "ID",
+        "jsonName": "id",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "InfoHash",
+        "jsonName": "info_hash",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Name",
+        "jsonName": "name",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Status",
+        "jsonName": "status",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Progress",
+        "jsonName": "progress",
+        "goType": "float64",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Files",
+        "jsonName": "files",
+        "goType": "[]File",
+        "typescriptType": "Array\u003cFile\u003e",
+        "usedTypescriptType": "File",
+        "usedStructName": "torrin.File",
+        "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "StreamURLs",
+        "jsonName": "stream_urls",
+        "goType": "[]Stream",
+        "typescriptType": "Array\u003cStream\u003e",
+        "usedTypescriptType": "Stream",
+        "usedStructName": "torrin.Stream",
+        "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "CreatedAt",
+        "jsonName": "created_at",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/debrid/torrin/torrin.go",
+    "filename": "torrin.go",
+    "name": "File",
+    "formattedName": "File",
+    "package": "torrin",
+    "fields": [
+      {
+        "name": "Index",
+        "jsonName": "index",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Name",
+        "jsonName": "name",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Size",
+        "jsonName": "size",
+        "goType": "int64",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/debrid/torrin/torrin.go",
+    "filename": "torrin.go",
+    "name": "Stream",
+    "formattedName": "Stream",
+    "package": "torrin",
+    "fields": [
+      {
+        "name": "FileName",
+        "jsonName": "file_name",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Size",
+        "jsonName": "size",
+        "goType": "int64",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "SignedURL",
+        "jsonName": "signed_url",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
     "filepath": "../internal/directstream/debridstream.go",
     "filename": "debridstream.go",
     "name": "DebridStream",
@@ -37108,6 +37735,15 @@
         "jsonName": "AutoSelect",
         "goType": "bool",
         "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "RefreshStreamUrl",
+        "jsonName": "RefreshStreamUrl",
+        "goType": "",
+        "typescriptType": "any",
         "required": true,
         "public": true,
         "comments": []
@@ -37269,6 +37905,17 @@
         "public": false,
         "comments": [
           " Generates HMAC token query param for stream URLs"
+        ]
+      },
+      {
+        "name": "serverURLFunc",
+        "jsonName": "serverURLFunc",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": [
+          " Resolves the server base URL for external players"
         ]
       },
       {
@@ -37671,6 +38318,15 @@
       {
         "name": "HMACTokenFunc",
         "jsonName": "HMACTokenFunc",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ServerURL",
+        "jsonName": "ServerURL",
         "goType": "",
         "typescriptType": "any",
         "required": true,
@@ -38106,6 +38762,21 @@
       }
     ],
     "comments": []
+  },
+  {
+    "filepath": "../internal/directstream/strmstream.go",
+    "filename": "strmstream.go",
+    "name": "StrmStream",
+    "formattedName": "Directstream_StrmStream",
+    "package": "directstream",
+    "fields": [],
+    "comments": [
+      " StrmStream proxies the URL contained in a local .strm file while keeping",
+      " local-file playback semantics (continuity, watch history, external player matching)."
+    ],
+    "embeddedStructNames": [
+      "directstream.httpBaseStream"
+    ]
   },
   {
     "filepath": "../internal/directstream/subtitles.go",
@@ -39866,6 +40537,181 @@
     "comments": []
   },
   {
+    "filepath": "../internal/dlna/dlna.go",
+    "filename": "dlna.go",
+    "name": "DLNADevice",
+    "formattedName": "DLNADevice",
+    "package": "dlna",
+    "fields": [
+      {
+        "name": "ID",
+        "jsonName": "id",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Name",
+        "jsonName": "name",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Location",
+        "jsonName": "location",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "AVTransportURL",
+        "jsonName": "",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "RenderingControlURL",
+        "jsonName": "",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/dlna/dlna.go",
+    "filename": "dlna.go",
+    "name": "DLNAStatus",
+    "formattedName": "DLNAStatus",
+    "package": "dlna",
+    "fields": [
+      {
+        "name": "Connected",
+        "jsonName": "connected",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Device",
+        "jsonName": "device",
+        "goType": "DLNADevice",
+        "typescriptType": "DLNADevice",
+        "usedTypescriptType": "DLNADevice",
+        "usedStructName": "dlna.DLNADevice",
+        "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "State",
+        "jsonName": "state",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Position",
+        "jsonName": "position",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Volume",
+        "jsonName": "volume",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Muted",
+        "jsonName": "muted",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/dlna/dlna.go",
+    "filename": "dlna.go",
+    "name": "Manager",
+    "formattedName": "Manager",
+    "package": "dlna",
+    "fields": [
+      {
+        "name": "mu",
+        "jsonName": "mu",
+        "goType": "sync.Mutex",
+        "typescriptType": "Mutex",
+        "usedTypescriptType": "Mutex",
+        "usedStructName": "sync.Mutex",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "client",
+        "jsonName": "client",
+        "goType": "http.Client",
+        "typescriptType": "Client",
+        "usedTypescriptType": "Client",
+        "usedStructName": "http.Client",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "devices",
+        "jsonName": "devices",
+        "goType": "map[string]DLNADevice",
+        "typescriptType": "Record\u003cstring, DLNADevice\u003e",
+        "usedTypescriptType": "DLNADevice",
+        "usedStructName": "dlna.DLNADevice",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "connected",
+        "jsonName": "connected",
+        "goType": "DLNADevice",
+        "typescriptType": "DLNADevice",
+        "usedTypescriptType": "DLNADevice",
+        "usedStructName": "dlna.DLNADevice",
+        "required": false,
+        "public": false,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
     "filepath": "../internal/events/events.go",
     "filename": "events.go",
     "name": "WebsocketClientEventType",
@@ -40136,6 +40982,17 @@
         "usedStructName": "websocket.Conn",
         "required": false,
         "public": true,
+        "comments": []
+      },
+      {
+        "name": "writeMu",
+        "jsonName": "writeMu",
+        "goType": "sync.Mutex",
+        "typescriptType": "Mutex",
+        "usedTypescriptType": "Mutex",
+        "usedStructName": "sync.Mutex",
+        "required": false,
+        "public": false,
         "comments": []
       }
     ],
@@ -45140,6 +45997,19 @@
         "required": false,
         "public": false,
         "comments": []
+      },
+      {
+        "name": "rules",
+        "jsonName": "rules",
+        "goType": "[]accessRule",
+        "typescriptType": "Array\u003caccessRule\u003e",
+        "usedTypescriptType": "accessRule",
+        "usedStructName": "goja_bindings.accessRule",
+        "required": false,
+        "public": false,
+        "comments": [
+          " navigation allowlist, same rules as fetch; nil means unrestricted"
+        ]
       }
     ],
     "comments": []
@@ -45903,6 +46773,38 @@
         "required": true,
         "public": true,
         "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/handlers/migrations.go",
+    "filename": "migrations.go",
+    "name": "UniqueIndexMigrationInfo",
+    "formattedName": "UniqueIndexMigrationInfo",
+    "package": "handlers",
+    "fields": [
+      {
+        "name": "Status",
+        "jsonName": "status",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": [
+          " pending, declined, completed"
+        ]
+      },
+      {
+        "name": "HasDuplicates",
+        "jsonName": "hasDuplicates",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": [
+          " whether rows would be removed"
+        ]
       }
     ],
     "comments": []
@@ -48241,6 +49143,15 @@
         "name": "DbID",
         "jsonName": "dbId",
         "goType": "uint",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "MediaID",
+        "jsonName": "mediaId",
+        "goType": "int",
         "typescriptType": "number",
         "required": true,
         "public": true,
@@ -52315,6 +53226,17 @@
         "comments": []
       },
       {
+        "name": "animeCollectionMu",
+        "jsonName": "animeCollectionMu",
+        "goType": "sync.RWMutex",
+        "typescriptType": "RWMutex",
+        "usedTypescriptType": "RWMutex",
+        "usedStructName": "sync.RWMutex",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
         "name": "wsEventManager",
         "jsonName": "wsEventManager",
         "goType": "events.WSEventManagerInterface",
@@ -53592,6 +54514,15 @@
         "required": false,
         "public": false,
         "comments": []
+      },
+      {
+        "name": "pendingStartupScan",
+        "jsonName": "pendingStartupScan",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": false,
+        "comments": []
       }
     ],
     "comments": []
@@ -54473,6 +55404,37 @@
         "public": false,
         "comments": [
           " The next episode's local file (for local file playback)"
+        ]
+      },
+      {
+        "name": "nextStreamMu",
+        "jsonName": "nextStreamMu",
+        "goType": "sync.Mutex",
+        "typescriptType": "Mutex",
+        "usedTypescriptType": "Mutex",
+        "usedStructName": "sync.Mutex",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "nextStreamPlayID",
+        "jsonName": "nextStreamPlayID",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "nextStreamPlay",
+        "jsonName": "nextStreamPlay",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": [
+          " The next stream episode (for stream playback)"
         ]
       },
       {
@@ -57173,6 +58135,24 @@
         "required": false,
         "public": true,
         "comments": []
+      },
+      {
+        "name": "Incremental",
+        "jsonName": "Incremental",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "hasNewFiles",
+        "jsonName": "hasNewFiles",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": false,
+        "comments": []
       }
     ],
     "comments": []
@@ -58694,6 +59674,15 @@
         "required": false,
         "public": true,
         "comments": []
+      },
+      {
+        "name": "AssetsDir",
+        "jsonName": "AssetsDir",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
       }
     ],
     "comments": []
@@ -58798,6 +59787,15 @@
         "usedTypescriptType": "Local_MangaSnapshot",
         "usedStructName": "local.MangaSnapshot",
         "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "AssetsDir",
+        "jsonName": "AssetsDir",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
         "public": true,
         "comments": []
       }
@@ -60117,6 +61115,44 @@
         "required": false,
         "public": false,
         "comments": []
+      },
+      {
+        "name": "getMangaSettings",
+        "jsonName": "getMangaSettings",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "getMangaCollection",
+        "jsonName": "getMangaCollection",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "autoDownloadCh",
+        "jsonName": "autoDownloadCh",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "autoDownloadOnce",
+        "jsonName": "autoDownloadOnce",
+        "goType": "sync.Once",
+        "typescriptType": "Once",
+        "usedTypescriptType": "Once",
+        "usedStructName": "sync.Once",
+        "required": false,
+        "public": false,
+        "comments": []
       }
     ],
     "comments": []
@@ -60279,6 +61315,24 @@
         "required": false,
         "public": true,
         "comments": []
+      },
+      {
+        "name": "GetMangaSettings",
+        "jsonName": "GetMangaSettings",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "GetMangaCollection",
+        "jsonName": "GetMangaCollection",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": true,
+        "comments": []
       }
     ],
     "comments": []
@@ -60311,6 +61365,15 @@
       {
         "name": "ChapterId",
         "jsonName": "ChapterId",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Title",
+        "jsonName": "Title",
         "goType": "string",
         "typescriptType": "string",
         "required": true,
@@ -60390,6 +61453,63 @@
       }
     ],
     "comments": []
+  },
+  {
+    "filepath": "../internal/manga/downloader/chapter_downloader.go",
+    "filename": "chapter_downloader.go",
+    "name": "ChapterArchiveManifest",
+    "formattedName": "ChapterDownloader_ChapterArchiveManifest",
+    "package": "chapter_downloader",
+    "fields": [
+      {
+        "name": "Title",
+        "jsonName": "title",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": [
+      " ChapterArchiveManifest is stored in a packed chapter so it can be matched",
+      " without relying on the file name."
+    ],
+    "embeddedStructNames": [
+      "chapter_downloader.DownloadID"
+    ]
+  },
+  {
+    "filepath": "../internal/manga/downloader/chapter_downloader.go",
+    "filename": "chapter_downloader.go",
+    "name": "ChapterArchiveInfo",
+    "formattedName": "ChapterDownloader_ChapterArchiveInfo",
+    "package": "chapter_downloader",
+    "fields": [
+      {
+        "name": "RelPath",
+        "jsonName": "RelPath",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Manifest",
+        "jsonName": "Manifest",
+        "goType": "ChapterArchiveManifest",
+        "typescriptType": "ChapterDownloader_ChapterArchiveManifest",
+        "usedTypescriptType": "ChapterDownloader_ChapterArchiveManifest",
+        "usedStructName": "chapter_downloader.ChapterArchiveManifest",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": [
+      " ChapterArchiveInfo describes a packed chapter archive found on disk."
+    ]
   },
   {
     "filepath": "../internal/manga/downloader/chapter_downloader.go",
@@ -60514,6 +61634,15 @@
         "comments": [
           " Sends a signal when a chapter has been downloaded"
         ]
+      },
+      {
+        "name": "running",
+        "jsonName": "running",
+        "goType": "bool",
+        "typescriptType": "boolean",
+        "required": true,
+        "public": false,
+        "comments": []
       }
     ],
     "comments": []
@@ -60703,6 +61832,15 @@
     "package": "chapter_downloader",
     "fields": [
       {
+        "name": "MangaTitle",
+        "jsonName": "MangaTitle",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
         "name": "Pages",
         "jsonName": "Pages",
         "goType": "[]hibikemanga.ChapterPage",
@@ -60838,6 +61976,15 @@
     "formattedName": "ChapterDownloader_QueueInfo",
     "package": "chapter_downloader",
     "fields": [
+      {
+        "name": "MangaTitle",
+        "jsonName": "MangaTitle",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
       {
         "name": "Pages",
         "jsonName": "Pages",
@@ -67663,6 +68810,17 @@
         "comments": []
       },
       {
+        "name": "readyOnce",
+        "jsonName": "readyOnce",
+        "goType": "sync.Once",
+        "typescriptType": "Once",
+        "usedTypescriptType": "Once",
+        "usedStructName": "sync.Once",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
         "name": "listeners",
         "jsonName": "listeners",
         "goType": "[]",
@@ -73661,6 +74819,26 @@
         "comments": [
           " latest file streamed by the peer - real path on the host"
         ]
+      },
+      {
+        "name": "nextStreamMu",
+        "jsonName": "nextStreamMu",
+        "goType": "sync.Mutex",
+        "typescriptType": "Mutex",
+        "usedTypescriptType": "Mutex",
+        "usedStructName": "sync.Mutex",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "nextStreamPlayCancel",
+        "jsonName": "nextStreamPlayCancel",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": []
       },
       {
         "name": "clientId",
@@ -96630,6 +97808,17 @@
         "comments": [
           " The original torrent object"
         ]
+      },
+      {
+        "name": "BatchEpisodeFiles",
+        "jsonName": "BatchEpisodeFiles",
+        "goType": "hibiketorrent.BatchEpisodeFiles",
+        "typescriptType": "HibikeTorrent_BatchEpisodeFiles",
+        "usedTypescriptType": "HibikeTorrent_BatchEpisodeFiles",
+        "usedStructName": "hibiketorrent.BatchEpisodeFiles",
+        "required": false,
+        "public": true,
+        "comments": []
       }
     ],
     "comments": []
@@ -96836,6 +98025,19 @@
         "public": true,
         "comments": [
           " keyed by resolution"
+        ]
+      },
+      {
+        "name": "BatchSearchResults",
+        "jsonName": "BatchSearchResults",
+        "goType": "map[string][]hibiketorrent.AnimeTorrent",
+        "typescriptType": "Record\u003cstring, Array\u003cHibikeTorrent_AnimeTorrent\u003e\u003e",
+        "usedTypescriptType": "HibikeTorrent_AnimeTorrent",
+        "usedStructName": "hibiketorrent.AnimeTorrent",
+        "required": false,
+        "public": true,
+        "comments": [
+          " batch results, keyed by resolution"
         ]
       },
       {
@@ -97435,6 +98637,17 @@
         "typescriptType": "CancelFunc",
         "usedTypescriptType": "CancelFunc",
         "usedStructName": "context.CancelFunc",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "streamMu",
+        "jsonName": "streamMu",
+        "goType": "sync.RWMutex",
+        "typescriptType": "RWMutex",
+        "usedTypescriptType": "RWMutex",
+        "usedStructName": "sync.RWMutex",
         "required": false,
         "public": false,
         "comments": []
@@ -99131,9 +100344,9 @@
         "name": "Assets",
         "jsonName": "assets",
         "goType": "[]__STRUCT__",
-        "inlineStructType": "[]struct{\nUrl string `json:\"url\"`\nID int64 `json:\"id\"`\nNodeID string `json:\"node_id\"`\nName string `json:\"name\"`\nLabel string `json:\"label\"`\nContentType string `json:\"content_type\"`\nState string `json:\"state\"`\nSize int64 `json:\"size\"`\nDownloadCount int64 `json:\"download_count\"`\nCreatedAt string `json:\"created_at\"`\nUpdatedAt string `json:\"updated_at\"`\nBrowserDownloadURL string `json:\"browser_download_url\"`}",
-        "typescriptType": "Array\u003c{ url: string; id: number; node_id: string; name: string; label: string; content_type: string; state: string; size: number; download_count: number; created_at: string; updated_at: string; browser_download_url: string; }\u003e",
-        "usedTypescriptType": "{ url: string; id: number; node_id: string; name: string; label: string; content_type: string; state: string; size: number; download_count: number; created_at: string; updated_at: string; browser_download_url: string; }",
+        "inlineStructType": "[]struct{\nUrl string `json:\"url\"`\nID int64 `json:\"id\"`\nNodeID string `json:\"node_id\"`\nName string `json:\"name\"`\nLabel string `json:\"label\"`\nContentType string `json:\"content_type\"`\nState string `json:\"state\"`\nSize int64 `json:\"size\"`\nDownloadCount int64 `json:\"download_count\"`\nCreatedAt string `json:\"created_at\"`\nUpdatedAt string `json:\"updated_at\"`\nBrowserDownloadURL string `json:\"browser_download_url\"`\nDigest string `json:\"digest\"`}",
+        "typescriptType": "Array\u003c{ url: string; id: number; node_id: string; name: string; label: string; content_type: string; state: string; size: number; download_count: number; created_at: string; updated_at: string; browser_download_url: string; digest: string; }\u003e",
+        "usedTypescriptType": "{ url: string; id: number; node_id: string; name: string; label: string; content_type: string; state: string; size: number; download_count: number; created_at: string; updated_at: string; browser_download_url: string; digest: string; }",
         "required": false,
         "public": true,
         "comments": []
@@ -99369,6 +100582,15 @@
         "required": true,
         "public": true,
         "comments": []
+      },
+      {
+        "name": "Digest",
+        "jsonName": "digest",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": false,
+        "public": true,
+        "comments": []
       }
     ],
     "comments": []
@@ -99533,6 +100755,17 @@
         "typescriptType": "Array\u003cUpdater_Announcement\u003e",
         "usedTypescriptType": "Updater_Announcement",
         "usedStructName": "updater.Announcement",
+        "required": false,
+        "public": false,
+        "comments": []
+      },
+      {
+        "name": "mu",
+        "jsonName": "mu",
+        "goType": "sync.Mutex",
+        "typescriptType": "Mutex",
+        "usedTypescriptType": "Mutex",
+        "usedStructName": "sync.Mutex",
         "required": false,
         "public": false,
         "comments": []
@@ -100581,15 +101814,6 @@
         "comments": []
       },
       {
-        "name": "downloadDir",
-        "jsonName": "downloadDir",
-        "goType": "string",
-        "typescriptType": "string",
-        "required": true,
-        "public": false,
-        "comments": []
-      },
-      {
         "name": "registryPath",
         "jsonName": "registryPath",
         "goType": "string",
@@ -100933,6 +102157,43 @@
         "jsonName": "CacheDir",
         "goType": "string",
         "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ResizeEnabled",
+        "jsonName": "ResizeEnabled",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/util/proxies/image_proxy.go",
+    "filename": "image_proxy.go",
+    "name": "ImageOptions",
+    "formattedName": "Util_ImageOptions",
+    "package": "util",
+    "fields": [
+      {
+        "name": "Width",
+        "jsonName": "Width",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Height",
+        "jsonName": "Height",
+        "goType": "int",
+        "typescriptType": "number",
         "required": true,
         "public": true,
         "comments": []

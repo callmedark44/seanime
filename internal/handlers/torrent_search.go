@@ -7,6 +7,7 @@ import (
 	"seanime/internal/library/anime"
 	"seanime/internal/torrents/torrent"
 	"seanime/internal/util/result"
+	"strconv"
 	"strings"
 
 	"github.com/labstack/echo/v4"
@@ -93,7 +94,8 @@ func (h *Handler) HandleSearchTorrent(c echo.Context) error {
 //	@route /api/v1/auto-select/profile [GET]
 //	@returns anime.AutoSelectProfile
 func (h *Handler) HandleGetAutoSelectProfile(c echo.Context) error {
-	profile, err := db_bridge.GetAutoSelectProfile(h.App.Database)
+	mediaID, _ := strconv.Atoi(c.QueryParam("mediaId"))
+	profile, err := db_bridge.GetAutoSelectProfileForMedia(h.App.Database, mediaID)
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}
@@ -122,7 +124,7 @@ func (h *Handler) HandleSaveAutoSelectProfile(c echo.Context) error {
 	}
 
 	// Get the saved profile to return it with the DB ID
-	profile, err := db_bridge.GetAutoSelectProfile(h.App.Database)
+	profile, err := db_bridge.GetAutoSelectProfileForMedia(h.App.Database, b.Profile.MediaID)
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}
@@ -136,7 +138,12 @@ func (h *Handler) HandleSaveAutoSelectProfile(c echo.Context) error {
 //	@route /api/v1/auto-select/profile [DELETE]
 //	@returns bool
 func (h *Handler) HandleDeleteAutoSelectProfile(c echo.Context) error {
-	if err := db_bridge.DeleteAutoSelectProfile(h.App.Database); err != nil {
+	mediaID, err := strconv.Atoi(c.QueryParam("mediaId"))
+	if err != nil || mediaID <= 0 {
+		if err := db_bridge.DeleteAutoSelectProfile(h.App.Database); err != nil {
+			return h.RespondWithError(c, err)
+		}
+	} else if err := db_bridge.DeleteAutoSelectProfile(h.App.Database, mediaID); err != nil {
 		return h.RespondWithError(c, err)
 	}
 

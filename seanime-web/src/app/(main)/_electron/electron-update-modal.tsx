@@ -1,4 +1,5 @@
 import { useDownloadMacDenshiUpdate } from "@/api/hooks/download.hooks"
+import { withBasePath } from "@/api/client/server-url"
 import { useGetLatestUpdate } from "@/api/hooks/releases.hooks"
 import { UpdateChangelogBody } from "@/app/(main)/_features/update/update-helper"
 import { useWebsocketMessageListener } from "@/app/(main)/_hooks/handle-websockets"
@@ -245,7 +246,7 @@ export function ElectronUpdateModal(props: UpdateModalProps) {
         <div className="fixed top-0 left-0 w-full h-full bg-[--background] flex items-center z-[9999]">
             <div className="container max-w-4xl py-10">
                 <div className="mb-4 flex justify-center w-full">
-                    <img src="/seanime-logo.png" alt="logo" className="w-14 h-auto" />
+                    <img src={withBasePath("/seanime-logo.png")} alt="logo" className="w-14 h-auto" />
                 </div>
                 <p className="text-center text-lg">
                     Update installed. Restart the app.

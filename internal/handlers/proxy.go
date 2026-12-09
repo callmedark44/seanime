@@ -66,8 +66,8 @@ var videoProxyBlockedRequestHeaders = map[string]struct{}{
 
 func newVideoProxy() *videoProxy {
 	p := &videoProxy{}
-	p.client = p.newClient(false, false)
-	p.fallbackClient = p.newClient(false, true)
+	p.client = p.newClient(true, false)
+	p.fallbackClient = p.newClient(true, true)
 	p.secureClient = p.newClient(true, false)
 	p.secureFallback = p.newClient(true, true)
 	return p
@@ -83,7 +83,7 @@ func (p *videoProxy) newClient(verifyTLS bool, allowHTTP2 bool) *http.Client {
 
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           security.SafeDialer().DialContext,
+		DialContext:           security.SafeDialContextAlways,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   10,
 		IdleConnTimeout:       90 * time.Second,

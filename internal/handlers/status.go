@@ -106,6 +106,8 @@ func (h *Handler) NewStatus(c echo.Context) *Status {
 	theme, _ = h.App.Database.GetThemeCopy()
 	theme.HomeItems = nil
 
+	trustedAuth := h.trustedAuthRequest(c.Request())
+
 	status := &Status{
 		OS:                    runtime.GOOS,
 		ClientDevice:          clientInfo.Device,
@@ -126,7 +128,7 @@ func (h *Handler) NewStatus(c echo.Context) *Status {
 		IsDesktopSidecar:      h.App.IsDesktopSidecar,
 		FeatureFlags:          h.App.FeatureFlags,
 		ServerReady:           h.App.ServerReady,
-		ServerHasPassword:     h.App.Config.Server.Password != "",
+		ServerHasPassword:     h.App.Config.Server.Password != "" && !trustedAuth,
 		DisabledFeatures:      h.App.FeatureManager.DisabledFeatures,
 		ShowChangelogTour:     h.App.ShowTour,
 	}
@@ -194,8 +196,6 @@ func (h *Handler) HandleGetLogContent(c echo.Context) error {
 	return h.RespondWithData(c, content)
 }
 
-var newestLogFilename = ""
-
 // HandleGetLogFilenames
 //
 //	@summary returns the log filenames.
@@ -231,20 +231,29 @@ func (h *Handler) HandleGetLogFilenames(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
-	// Sort from newest to oldest & store the newest log filename
-	if len(filenames) > 0 {
-		slices.SortStableFunc(filenames, func(i, j string) int {
-			return strings.Compare(j, i)
-		})
-		for _, filename := range filenames {
-			if strings.HasPrefix(strings.ToLower(filename), "seanime-") {
-				newestLogFilename = filename
-				break
-			}
-		}
-	}
+	// Sort from newest to oldest
+	slices.SortStableFunc(filenames, func(i, j string) int {
+		return strings.Compare(j, i)
+	})
 
 	return h.RespondWithData(c, filenames)
+}
+
+// newestSeanineLogFilename returns the newest seanime-*.log file in dir.
+// Computed on demand instead of being shared between handlers.
+func newestSeanineLogFilename(dir string) string {
+	newest := ""
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".log" {
+			return nil
+		}
+		filename := filepath.Base(path)
+		if strings.HasPrefix(strings.ToLower(filename), "seanime-") && filename > newest {
+			newest = filename
+		}
+		return nil
+	})
+	return newest
 }
 
 // HandleDeleteLogs
@@ -276,6 +285,8 @@ func (h *Handler) HandleDeleteLogs(c echo.Context) error {
 			return h.RespondWithError(c, fmt.Errorf("invalid filename"))
 		}
 	}
+
+	newestLogFilename := newestSeanineLogFilename(h.App.Config.Logs.Dir)
 
 	deleteErr := filepath.WalkDir(h.App.Config.Logs.Dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

@@ -34,6 +34,11 @@ type (
 		chapterDownloadedCh chan chapter_downloader.DownloadID
 		readingDownloadDir  bool
 		isOfflineRef        *util.Ref[bool]
+
+		getMangaSettings   func() *models.MangaSettings
+		getMangaCollection func() (*anilist.MangaCollection, error)
+		autoDownloadCh     chan struct{}
+		autoDownloadOnce   sync.Once
 	}
 
 	// MediaMap is created after reading the download directory.
@@ -62,19 +67,25 @@ type (
 
 type (
 	NewDownloaderOptions struct {
-		Database       *db.Database
-		Logger         *zerolog.Logger
-		WSEventManager events.WSEventManagerInterface
-		DownloadDir    string
-		Repository     *Repository
-		IsOfflineRef   *util.Ref[bool]
+		Database           *db.Database
+		Logger             *zerolog.Logger
+		WSEventManager     events.WSEventManagerInterface
+		DownloadDir        string
+		Repository         *Repository
+		IsOfflineRef       *util.Ref[bool]
+		GetMangaSettings   func() *models.MangaSettings
+		GetMangaCollection func() (*anilist.MangaCollection, error)
+		// ImageFetcher overrides the image proxy (tests).
+		ImageFetcher func(url string, headers map[string]string) ([]byte, error)
 	}
 
 	DownloadChapterOptions struct {
 		Provider  string
 		MediaId   int
 		ChapterId string
-		StartNow  bool
+		// Title is the manga title, used to name the download folder.
+		Title    string
+		StartNow bool
 	}
 )
 
@@ -83,14 +94,17 @@ func NewDownloader(opts *NewDownloaderOptions) *Downloader {
 	filecacher, _ := filecache.NewCacher(opts.DownloadDir)
 
 	d := &Downloader{
-		logger:         opts.Logger,
-		wsEventManager: opts.WSEventManager,
-		database:       opts.Database,
-		downloadDir:    opts.DownloadDir,
-		repository:     opts.Repository,
-		mediaMap:       new(MediaMap),
-		filecacher:     filecacher,
-		isOfflineRef:   opts.IsOfflineRef,
+		logger:             opts.Logger,
+		wsEventManager:     opts.WSEventManager,
+		database:           opts.Database,
+		downloadDir:        opts.DownloadDir,
+		repository:         opts.Repository,
+		mediaMap:           new(MediaMap),
+		filecacher:         filecacher,
+		isOfflineRef:       opts.IsOfflineRef,
+		getMangaSettings:   opts.GetMangaSettings,
+		getMangaCollection: opts.GetMangaCollection,
+		autoDownloadCh:     make(chan struct{}),
 	}
 
 	d.chapterDownloader = chapter_downloader.NewDownloader(&chapter_downloader.NewDownloaderOptions{
@@ -98,9 +112,13 @@ func NewDownloader(opts *NewDownloaderOptions) *Downloader {
 		WSEventManager: opts.WSEventManager,
 		Database:       opts.Database,
 		DownloadDir:    opts.DownloadDir,
+		ImageFetcher:   opts.ImageFetcher,
 	})
 
 	go d.hydrateMediaMap()
+	d.autoDownloadOnce.Do(func() {
+		go d.autoDownloadLoop()
+	})
 
 	return d
 }
@@ -222,8 +240,9 @@ func (d *Downloader) DownloadChapter(opts DownloadChapterOptions) error {
 			ChapterId:     opts.ChapterId,
 			ChapterNumber: manga_providers.GetNormalizedChapter(chapter.Chapter),
 		},
-		Pages:    pageContainer.Pages,
-		StartNow: opts.StartNow,
+		MangaTitle: opts.Title,
+		Pages:      pageContainer.Pages,
+		StartNow:   opts.StartNow,
 	})
 	if err != nil {
 		return err
@@ -424,9 +443,30 @@ func (d *Downloader) hydrateMediaMap() {
 		d.logger.Error().Err(err).Msg("manga downloader: Failed to read download directory")
 	}
 
-	// Hydrate MediaMap by going through all chapter directories
+	// Hydrate MediaMap by going through all chapter directories and packed archives
 	mu := sync.Mutex{}
 	wg := sync.WaitGroup{}
+
+	add := func(id chapter_downloader.DownloadID) {
+		mu.Lock()
+		newMapInfo := ProviderDownloadMapChapterInfo{
+			ChapterID:     id.ChapterId,
+			ChapterNumber: id.ChapterNumber,
+		}
+
+		if _, ok := ret[id.MediaId]; !ok {
+			ret[id.MediaId] = make(map[string][]ProviderDownloadMapChapterInfo)
+			ret[id.MediaId][id.Provider] = []ProviderDownloadMapChapterInfo{newMapInfo}
+		} else {
+			if _, ok := ret[id.MediaId][id.Provider]; !ok {
+				ret[id.MediaId][id.Provider] = []ProviderDownloadMapChapterInfo{newMapInfo}
+			} else {
+				ret[id.MediaId][id.Provider] = append(ret[id.MediaId][id.Provider], newMapInfo)
+			}
+		}
+		mu.Unlock()
+	}
+
 	for _, file := range files {
 		wg.Add(1)
 		go func(file os.DirEntry) {
@@ -438,28 +478,16 @@ func (d *Downloader) hydrateMediaMap() {
 				if !ok {
 					return
 				}
-
-				mu.Lock()
-				newMapInfo := ProviderDownloadMapChapterInfo{
-					ChapterID:     id.ChapterId,
-					ChapterNumber: id.ChapterNumber,
-				}
-
-				if _, ok := ret[id.MediaId]; !ok {
-					ret[id.MediaId] = make(map[string][]ProviderDownloadMapChapterInfo)
-					ret[id.MediaId][id.Provider] = []ProviderDownloadMapChapterInfo{newMapInfo}
-				} else {
-					if _, ok := ret[id.MediaId][id.Provider]; !ok {
-						ret[id.MediaId][id.Provider] = []ProviderDownloadMapChapterInfo{newMapInfo}
-					} else {
-						ret[id.MediaId][id.Provider] = append(ret[id.MediaId][id.Provider], newMapInfo)
-					}
-				}
-				mu.Unlock()
+				add(id)
 			}
 		}(file)
 	}
 	wg.Wait()
+
+	// Packed chapters, e.g. "Manga Title/1.cbz"
+	for _, archive := range chapter_downloader.ScanChapterArchives(d.downloadDir) {
+		add(archive.Manifest.DownloadID)
+	}
 
 	// Trigger hook event
 	ev := &MangaDownloadMapEvent{

@@ -541,6 +541,26 @@
 //     })
 // }
 
+// export function useUpdateContinuityMangaHistoryItem() {
+//     return useServerMutation<boolean, UpdateContinuityMangaHistoryItem_Variables>({
+//         endpoint: API_ENDPOINTS.CONTINUITY.UpdateContinuityMangaHistoryItem.endpoint,
+//         method: API_ENDPOINTS.CONTINUITY.UpdateContinuityMangaHistoryItem.methods[0],
+//         mutationKey: [API_ENDPOINTS.CONTINUITY.UpdateContinuityMangaHistoryItem.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useGetContinuityMangaHistoryItem(id: number) {
+//     return useServerQuery<Continuity_MangaHistoryItemResponse>({
+//         endpoint: API_ENDPOINTS.CONTINUITY.GetContinuityMangaHistoryItem.endpoint.replace("{id}", String(id)),
+//         method: API_ENDPOINTS.CONTINUITY.GetContinuityMangaHistoryItem.methods[0],
+//         queryKey: [API_ENDPOINTS.CONTINUITY.GetContinuityMangaHistoryItem.key],
+//         enabled: true,
+//     })
+// }
+
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // custom_source
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -805,6 +825,72 @@
 //         onSuccess: async () => {
 //
 //         },
+//     })
+// }
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// dlna
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// export function useGetDLNADevices() {
+//     return useServerQuery<Array<DLNADevice>>({
+//         endpoint: API_ENDPOINTS.DLNA.GetDLNADevices.endpoint,
+//         method: API_ENDPOINTS.DLNA.GetDLNADevices.methods[0],
+//         queryKey: [API_ENDPOINTS.DLNA.GetDLNADevices.key],
+//         enabled: true,
+//     })
+// }
+
+// export function useConnectDLNADevice() {
+//     return useServerMutation<boolean, ConnectDLNADevice_Variables>({
+//         endpoint: API_ENDPOINTS.DLNA.ConnectDLNADevice.endpoint,
+//         method: API_ENDPOINTS.DLNA.ConnectDLNADevice.methods[0],
+//         mutationKey: [API_ENDPOINTS.DLNA.ConnectDLNADevice.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useDisconnectDLNADevice() {
+//     return useServerMutation<boolean>({
+//         endpoint: API_ENDPOINTS.DLNA.DisconnectDLNADevice.endpoint,
+//         method: API_ENDPOINTS.DLNA.DisconnectDLNADevice.methods[0],
+//         mutationKey: [API_ENDPOINTS.DLNA.DisconnectDLNADevice.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useLoadMediaOnDLNADevice() {
+//     return useServerMutation<boolean, LoadMediaOnDLNADevice_Variables>({
+//         endpoint: API_ENDPOINTS.DLNA.LoadMediaOnDLNADevice.endpoint,
+//         method: API_ENDPOINTS.DLNA.LoadMediaOnDLNADevice.methods[0],
+//         mutationKey: [API_ENDPOINTS.DLNA.LoadMediaOnDLNADevice.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useControlDLNADevice() {
+//     return useServerMutation<boolean, ControlDLNADevice_Variables>({
+//         endpoint: API_ENDPOINTS.DLNA.ControlDLNADevice.endpoint,
+//         method: API_ENDPOINTS.DLNA.ControlDLNADevice.methods[0],
+//         mutationKey: [API_ENDPOINTS.DLNA.ControlDLNADevice.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useGetDLNAStatus() {
+//     return useServerQuery<DLNAStatus>({
+//         endpoint: API_ENDPOINTS.DLNA.GetDLNAStatus.endpoint,
+//         method: API_ENDPOINTS.DLNA.GetDLNAStatus.methods[0],
+//         queryKey: [API_ENDPOINTS.DLNA.GetDLNAStatus.key],
+//         enabled: true,
 //     })
 // }
 
@@ -1751,6 +1837,41 @@
 // }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// manga_auto_download
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// export function useGetMangaAutoDownloadEntries() {
+//     return useServerQuery<Array<number>>({
+//         endpoint: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.endpoint,
+//         method: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.methods[0],
+//         queryKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.GetMangaAutoDownloadEntries.key],
+//         enabled: true,
+//     })
+// }
+
+// export function useAddMangaAutoDownloadEntry() {
+//     return useServerMutation<boolean, AddMangaAutoDownloadEntry_Variables>({
+//         endpoint: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.AddMangaAutoDownloadEntry.endpoint,
+//         method: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.AddMangaAutoDownloadEntry.methods[0],
+//         mutationKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.AddMangaAutoDownloadEntry.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useDeleteMangaAutoDownloadEntry() {
+//     return useServerMutation<boolean>({
+//         endpoint: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.DeleteMangaAutoDownloadEntry.endpoint,
+//         method: API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.DeleteMangaAutoDownloadEntry.methods[0],
+//         mutationKey: [API_ENDPOINTS.MANGA_AUTO_DOWNLOAD.DeleteMangaAutoDownloadEntry.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // manga_download
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1996,6 +2117,41 @@
 //         endpoint: API_ENDPOINTS.METADATA.DeleteMediaMetadataParent.endpoint,
 //         method: API_ENDPOINTS.METADATA.DeleteMediaMetadataParent.methods[0],
 //         mutationKey: [API_ENDPOINTS.METADATA.DeleteMediaMetadataParent.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// migrations
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// export function useGetUniqueIndexMigration() {
+//     return useServerQuery<UniqueIndexMigrationInfo>({
+//         endpoint: API_ENDPOINTS.MIGRATIONS.GetUniqueIndexMigration.endpoint,
+//         method: API_ENDPOINTS.MIGRATIONS.GetUniqueIndexMigration.methods[0],
+//         queryKey: [API_ENDPOINTS.MIGRATIONS.GetUniqueIndexMigration.key],
+//         enabled: true,
+//     })
+// }
+
+// export function useRunUniqueIndexMigration() {
+//     return useServerMutation<boolean>({
+//         endpoint: API_ENDPOINTS.MIGRATIONS.RunUniqueIndexMigration.endpoint,
+//         method: API_ENDPOINTS.MIGRATIONS.RunUniqueIndexMigration.methods[0],
+//         mutationKey: [API_ENDPOINTS.MIGRATIONS.RunUniqueIndexMigration.key],
+//         onSuccess: async () => {
+//
+//         },
+//     })
+// }
+
+// export function useDeclineUniqueIndexMigration() {
+//     return useServerMutation<boolean>({
+//         endpoint: API_ENDPOINTS.MIGRATIONS.DeclineUniqueIndexMigration.endpoint,
+//         method: API_ENDPOINTS.MIGRATIONS.DeclineUniqueIndexMigration.methods[0],
+//         mutationKey: [API_ENDPOINTS.MIGRATIONS.DeclineUniqueIndexMigration.key],
 //         onSuccess: async () => {
 //
 //         },
@@ -2265,6 +2421,46 @@
 //         onSuccess: async () => {
 //
 //         },
+//     })
+// }
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// opds
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// export function useOPDSRoot() {
+//     return useServerQuery<boolean>({
+//         endpoint: API_ENDPOINTS.OPDS.OPDSRoot.endpoint,
+//         method: API_ENDPOINTS.OPDS.OPDSRoot.methods[0],
+//         queryKey: [API_ENDPOINTS.OPDS.OPDSRoot.key],
+//         enabled: true,
+//     })
+// }
+
+// export function useOPDSDownloads() {
+//     return useServerQuery<boolean>({
+//         endpoint: API_ENDPOINTS.OPDS.OPDSDownloads.endpoint,
+//         method: API_ENDPOINTS.OPDS.OPDSDownloads.methods[0],
+//         queryKey: [API_ENDPOINTS.OPDS.OPDSDownloads.key],
+//         enabled: true,
+//     })
+// }
+
+// export function useOPDSMedia() {
+//     return useServerQuery<boolean>({
+//         endpoint: API_ENDPOINTS.OPDS.OPDSMedia.endpoint,
+//         method: API_ENDPOINTS.OPDS.OPDSMedia.methods[0],
+//         queryKey: [API_ENDPOINTS.OPDS.OPDSMedia.key],
+//         enabled: true,
+//     })
+// }
+
+// export function useOPDSPage() {
+//     return useServerQuery<boolean>({
+//         endpoint: API_ENDPOINTS.OPDS.OPDSPage.endpoint,
+//         method: API_ENDPOINTS.OPDS.OPDSPage.methods[0],
+//         queryKey: [API_ENDPOINTS.OPDS.OPDSPage.key],
+//         enabled: true,
 //     })
 // }
 

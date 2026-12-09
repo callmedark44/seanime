@@ -50,7 +50,7 @@ func (r *Repository) listenToMediaPlayerEvents() {
 					r.resetPreloadFlag()
 				case mediaplayer.StreamingVideoCompletedEvent:
 				case mediaplayer.StreamingTrackingStoppedEvent:
-					if r.client.currentTorrent.IsPresent() {
+					if _, torrentOk := r.client.getCurrentTorrent(); torrentOk {
 						go func() {
 							defer func() {
 								if r := recover(); r != nil {
@@ -63,7 +63,7 @@ func (r *Repository) listenToMediaPlayerEvents() {
 					}
 				case mediaplayer.StreamingPlaybackStatusEvent:
 					go func() {
-						if e.Status != nil && r.client.currentTorrent.IsPresent() {
+						if _, torrentOk := r.client.getCurrentTorrent(); e.Status != nil && torrentOk {
 							r.client.mediaPlayerPlaybackStatusCh <- e.Status
 						}
 						if r.shouldPreloadStream.Load() && e.Status.CompletionPercentage >= 0.5 {
@@ -115,7 +115,7 @@ func (r *Repository) listenToMediacoreEvents() {
 				r.resetPreloadFlag()
 			case *player.LoadedMetadataEvent:
 				go func() {
-					if r.client.currentFile.IsPresent() && r.playback.currentVideoDuration == 0 {
+					if _, fileOk := r.client.getCurrentFile(); fileOk && r.playback.currentVideoDuration == 0 {
 						if event.Duration > 0 {
 							r.logger.Debug().Msg("torrentstream: Media player started playing the video, sending event")
 							r.sendStateEvent(eventTorrentStartedPlaying)

@@ -53,8 +53,9 @@ func OpenDirInExplorer(dir string) {
 
 	switch runtime.GOOS {
 	case "windows":
-		cmd = "cmd"
-		args = []string{"/c", "start", "", filepath.FromSlash(dir)}
+		// explorer.exe takes the path as a single argv element; no cmd.exe re-parse
+		cmd = "explorer"
+		args = []string{filepath.FromSlash(dir)}
 	case "darwin":
 		cmd = "open"
 		args = []string{dir}
