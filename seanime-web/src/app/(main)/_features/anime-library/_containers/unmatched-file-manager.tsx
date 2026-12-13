@@ -29,11 +29,17 @@ export const __unmatchedFileManagerIsOpen = atom(false)
 
 type UnmatchedFileManagerProps = {
     unmatchedGroups: Anime_UnmatchedGroup[]
+    /** Preselect this AniList ID instead of asking for one (e.g. from the anime's own page). */
+    presetMediaId?: number
+    /** Files already matched to this anime appear in a separate list with per-file unmatch. */
+    matchedFiles?: Anime_UnmatchedGroup["localFiles"]
 }
 
 export function UnmatchedFileManager(props: UnmatchedFileManagerProps) {
 
-    const { unmatchedGroups } = props
+    const { unmatchedGroups, presetMediaId, matchedFiles } = props
+
+    const { mutate: updateLocalFilesUnmatch, isPending: isUnmatchingFile } = useUpdateLocalFiles()
 
     const [isOpen, setIsOpen] = useAtom(__unmatchedFileManagerIsOpen)
     const [page, setPage] = React.useState(0)
@@ -80,20 +86,21 @@ export function UnmatchedFileManager(props: UnmatchedFileManagerProps) {
     React.useEffect(() => {
         setPage(0)
         setCurrentGroup(unmatchedGroups[0])
-    }, [isOpen, unmatchedGroups])
+        if (presetMediaId) setAnilistId(presetMediaId)
+    }, [isOpen, unmatchedGroups, presetMediaId])
 
     // Set the current group when the page changes
     React.useEffect(() => {
         setCurrentGroup(unmatchedGroups[page])
-        setAnilistId(0)
+        setAnilistId(presetMediaId ?? 0)
         resetSuggestions()
-    }, [page, unmatchedGroups])
+    }, [page, unmatchedGroups, presetMediaId])
 
     function onActionSuccess() {
         if (page === 0 && unmatchedGroups.length === 1) {
             setIsOpen(false)
         }
-        setAnilistId(0)
+        setAnilistId(presetMediaId ?? 0)
         resetSuggestions()
         setPage(0)
         setCurrentGroup(unmatchedGroups[0])
@@ -108,6 +115,7 @@ export function UnmatchedFileManager(props: UnmatchedFileManagerProps) {
             manualMatch({
                 paths: selectedPaths,
                 mediaId: anilistId,
+                ordered: false,
             }, {
                 onSuccess: () => {
                     onActionSuccess()
@@ -142,6 +150,17 @@ export function UnmatchedFileManager(props: UnmatchedFileManagerProps) {
                 },
             })
         }
+    }
+
+    function handleUnmatchFile(path: string) {
+        updateLocalFilesUnmatch({
+            paths: [path],
+            action: "unmatch",
+        }, {
+            onSuccess: () => {
+                toast.success("File unmatched")
+            },
+        })
     }
 
     React.useEffect(() => {
@@ -242,6 +261,27 @@ export function UnmatchedFileManager(props: UnmatchedFileManagerProps) {
                     {/*<div className="flex flex-1">*/}
                     {/*</div>*/}
                 </div>
+
+                {!!matchedFiles?.length && (
+                    <div className="space-y-2">
+                        <p className="text-lg font-semibold">Already matched to this anime</p>
+                        <div className="bg-gray-950 border p-2 px-2 divide-y divide-[--border] rounded-[--radius-md] max-h-[30vh] max-w-full overflow-x-auto overflow-y-auto text-sm">
+                            {matchedFiles.map((lf, index) => (
+                                <div key={`${lf.path}-${index}`} className="p-2 flex items-center justify-between gap-2">
+                                    <p className="tracking-wide flex-1 min-w-0 truncate">{upath.basename(lf.path)}</p>
+                                    <Button
+                                        intent="warning-subtle"
+                                        size="sm"
+                                        disabled={isUnmatchingFile}
+                                        onClick={() => handleUnmatchFile(lf.path)}
+                                    >
+                                        Unmatch
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 <div className="bg-gray-950 border p-2 px-2 divide-y divide-[--border] rounded-[--radius-md] max-h-[50vh] max-w-full overflow-x-auto overflow-y-auto text-sm">
 

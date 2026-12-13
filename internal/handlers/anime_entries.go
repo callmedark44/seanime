@@ -15,6 +15,7 @@ import (
 	"seanime/internal/util/limiter"
 	"seanime/internal/util/result"
 	"slices"
+	"sort"
 	"strconv"
 
 	"github.com/labstack/echo/v4"
@@ -338,6 +339,9 @@ func (h *Handler) HandleAnimeEntryManualMatch(c echo.Context) error {
 	type body struct {
 		Paths   []string `json:"paths"`
 		MediaId int      `json:"mediaId"`
+		// Ordered assigns episode numbers sequentially by sorted path instead of
+		// parsing them from file names (files keep their names on disk).
+		Ordered bool `json:"ordered"`
 	}
 
 	b := new(body)
@@ -363,8 +367,68 @@ func (h *Handler) HandleAnimeEntryManualMatch(c echo.Context) error {
 
 	selectedLfs := lo.Filter(lfs, func(item *anime.LocalFile, _ int) bool {
 		_, found := compPaths[item.GetNormalizedPath()]
-		return found && item.MediaId == 0
+		if !found {
+			return false
+		}
+		// Ordered matching may also renumber files already matched to this media.
+		return b.Ordered || item.MediaId == 0
 	})
+
+	if b.Ordered {
+		sort.Strings(b.Paths)
+		orderedPaths := make([]string, 0, len(b.Paths))
+		for _, p := range b.Paths {
+			orderedPaths = append(orderedPaths, util.NormalizePath(p))
+		}
+
+		// Episode numbers already used by this media (excluding the selected files).
+		used := make(map[int]struct{})
+		for _, lf := range lfs {
+			if lf.MediaId != b.MediaId || slices.Contains(orderedPaths, lf.GetNormalizedPath()) {
+				continue
+			}
+			if lf.Metadata != nil && lf.Metadata.Episode > 0 {
+				used[lf.Metadata.Episode] = struct{}{}
+			}
+		}
+
+		nextEpisode := 1
+		for _, lf := range selectedLfs {
+			for {
+				if _, taken := used[nextEpisode]; !taken {
+					break
+				}
+				nextEpisode++
+			}
+			if lf.Metadata == nil {
+				lf.Metadata = &anime.LocalFileMetadata{}
+			}
+			lf.Metadata.Episode = nextEpisode
+			if lf.Metadata.Type == "" {
+				lf.Metadata.Type = anime.LocalFileTypeMain
+			}
+			lf.MediaId = b.MediaId
+			lf.Locked = true
+			lf.Ignored = false
+			used[nextEpisode] = struct{}{}
+			nextEpisode++
+		}
+
+		// Remove selected files from the slice; they are re-added below.
+		selectedPaths := lop.Map(selectedLfs, func(item *anime.LocalFile, _ int) string { return item.GetNormalizedPath() })
+		lfs = lo.Filter(lfs, func(item *anime.LocalFile, _ int) bool {
+			return !slices.Contains(selectedPaths, item.GetNormalizedPath())
+		})
+		lfs = append(lfs, selectedLfs...)
+
+		retLfs, err := db_bridge.SaveLocalFiles(h.App.Database, lfsId, lfs)
+		if err != nil {
+			return h.RespondWithError(c, err)
+		}
+
+		anime.ClearMissingEpisodesCache()
+		return h.RespondWithData(c, retLfs)
+	}
 
 	// Add the media id to the selected local files
 	// Also, lock the files

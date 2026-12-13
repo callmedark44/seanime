@@ -75,10 +75,23 @@ export function useMangaDownloadDataUtils(data: Manga_MediaDownloadData | undefi
         return chapter.provider === "local-manga"
     }, [])
 
+    // Chapters stored in the local source directory (downloaded outside Seanime),
+    // matched by chapter number against the currently displayed source.
+    const getLocalDownloadedChapter = React.useCallback((chapter: HibikeManga_ChapterDetails | undefined) => {
+        if (!data || !chapter || chapter.provider === "local-manga") return undefined
+        const localChapters = data.downloaded["local-manga"]
+        if (!localChapters?.length) return undefined
+        const chapterNumber = getChapterNumberFromChapter(chapter.chapter)
+        if (!chapterNumber) return undefined
+        const match = localChapters.find(n => getChapterNumberFromChapter(n.chapterNumber) === chapterNumber)
+        return match ? { ...match, provider: "local-manga" } : undefined
+    }, [data])
+
     const isChapterDownloaded = React.useCallback((chapter: HibikeManga_ChapterDetails | undefined) => {
         if (!data || !chapter) return false
-        return (data?.downloaded[chapter.provider]?.findIndex(n => n.chapterId === chapter.id) ?? -1) !== -1
-    }, [data])
+        if ((data?.downloaded[chapter.provider]?.findIndex(n => n.chapterId === chapter.id) ?? -1) !== -1) return true
+        return !!getLocalDownloadedChapter(chapter)
+    }, [data, getLocalDownloadedChapter])
 
     const isChapterQueued = React.useCallback((chapter: HibikeManga_ChapterDetails | undefined) => {
         if (!data || !chapter) return false
@@ -95,6 +108,7 @@ export function useMangaDownloadDataUtils(data: Manga_MediaDownloadData | undefi
         getProviderNumberOfDownloadedChapters,
         showActionButtons: !loading,
         isChapterLocal,
+        getLocalDownloadedChapter,
     }
 
 }

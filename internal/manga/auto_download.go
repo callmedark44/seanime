@@ -1,11 +1,14 @@
 package manga
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	hibikemanga "seanime/internal/extension/hibike/manga"
+	"seanime/internal/notifier"
 	"seanime/internal/util"
 )
 
@@ -100,13 +103,15 @@ func (d *Downloader) RunAutoDownloadOnce() (err error) {
 		userMax := maxChapterNumber(existing)
 		latest := latestChapterNumber(container.Chapters)
 
-		// Establish or advance the baseline without downloading backlog.
+		// Establish or advance the baseline without downloading a large backlog.
 		if !entry.BaselineSet || userMax > entry.BaselineChapter {
 			baseline := entry.BaselineChapter
 			if userMax > baseline {
 				baseline = userMax
 			}
-			if latest > baseline {
+			// A small tail (within one run's limit) is downloaded rather than skipped;
+			// only a large gap is treated as backlog and folded into the baseline.
+			if latest-baseline > float64(maxMangaAutoDownloadPerRun) {
 				baseline = latest
 			}
 			_ = d.database.UpdateMangaAutoDownloadBaseline(entry.MediaID, baseline)
@@ -115,6 +120,7 @@ func (d *Downloader) RunAutoDownloadOnce() (err error) {
 
 		chapters := selectChaptersToAutoDownload(container.Chapters, entry.BaselineChapter)
 		highestQueued := entry.BaselineChapter
+		queuedNumbers := make([]string, 0, len(chapters))
 		for _, chapter := range chapters {
 			err := d.DownloadChapter(DownloadChapterOptions{
 				Provider:  provider,
@@ -125,6 +131,7 @@ func (d *Downloader) RunAutoDownloadOnce() (err error) {
 			if err != nil {
 				break
 			}
+			queuedNumbers = append(queuedNumbers, chapter.Chapter)
 			if number, err := strconv.ParseFloat(chapter.Chapter, 64); err == nil && number > highestQueued {
 				highestQueued = number
 			}
@@ -133,6 +140,17 @@ func (d *Downloader) RunAutoDownloadOnce() (err error) {
 		if highestQueued > entry.BaselineChapter {
 			_ = d.database.UpdateMangaAutoDownloadBaseline(entry.MediaID, highestQueued)
 			d.chapterDownloader.EnsureRunning()
+		}
+		if len(queuedNumbers) > 0 {
+			notifier.GlobalNotifier.Notify(
+				notifier.AutoDownloader,
+				fmt.Sprintf("%d new %s for %s added to the download queue (%s).",
+					len(queuedNumbers),
+					util.Pluralize(len(queuedNumbers), "chapter", "chapters"),
+					listEntry.GetMedia().GetPreferredTitle(),
+					strings.Join(queuedNumbers, ", "),
+				),
+			)
 		}
 	}
 

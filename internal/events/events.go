@@ -54,6 +54,7 @@ const (
 
 	RefreshedMangaDownloadData  = "refreshed-manga-download-data"
 	ChapterDownloadQueueUpdated = "chapter-download-queue-updated"
+	ChapterDownloadProgress     = "chapter-download-progress"
 	OfflineSnapshotCreated      = "offline-snapshot-created"
 	MangaPreferencesUpdated     = "manga-preferences-updated"
 	MangaSourceRefreshUpdated   = "manga-source-refresh-job-updated"

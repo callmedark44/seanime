@@ -155,7 +155,9 @@ export function EpisodeCard(props: EpisodeCardProps) {
                 </p>
                 {(!!meta || !!length) && (!isSingleContainer || !minutesRemaining) && (
                     <p data-episode-card-meta-text className="text-[--muted] flex-none ml-2 text-sm md:text-base line-clamp-2 text-right">
-                        {meta}{!!meta && !!length && `  • `}{length ? `${length}m` : ""}
+                        {meta}{!!meta && !!length && `  • `}<span
+                        className="transition-opacity lg:opacity-0 lg:group-hover/episode-card:opacity-100"
+                    >{length ? `${length}m` : ""}</span>
                     </p>)}
             </div>
         </div>

@@ -61333,6 +61333,15 @@
         "required": true,
         "public": true,
         "comments": []
+      },
+      {
+        "name": "ImageFetcher",
+        "jsonName": "ImageFetcher",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": true,
+        "comments": []
       }
     ],
     "comments": []
@@ -61643,6 +61652,15 @@
         "required": true,
         "public": false,
         "comments": []
+      },
+      {
+        "name": "imageFetcher",
+        "jsonName": "imageFetcher",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
+        "public": false,
+        "comments": []
       }
     ],
     "comments": []
@@ -61686,6 +61704,61 @@
         "jsonName": "chapterNumber",
         "goType": "string",
         "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      }
+    ],
+    "comments": []
+  },
+  {
+    "filepath": "../internal/manga/downloader/chapter_downloader.go",
+    "filename": "chapter_downloader.go",
+    "name": "ChapterDownloadProgressEvent",
+    "formattedName": "ChapterDownloader_ChapterDownloadProgressEvent",
+    "package": "chapter_downloader",
+    "fields": [
+      {
+        "name": "Provider",
+        "jsonName": "provider",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "MediaId",
+        "jsonName": "mediaId",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ChapterId",
+        "jsonName": "chapterId",
+        "goType": "string",
+        "typescriptType": "string",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Downloaded",
+        "jsonName": "downloaded",
+        "goType": "int",
+        "typescriptType": "number",
+        "required": true,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "Total",
+        "jsonName": "total",
+        "goType": "int",
+        "typescriptType": "number",
         "required": true,
         "public": true,
         "comments": []
@@ -61818,6 +61891,15 @@
         "usedTypescriptType": "DB_Database",
         "usedStructName": "db.Database",
         "required": false,
+        "public": true,
+        "comments": []
+      },
+      {
+        "name": "ImageFetcher",
+        "jsonName": "ImageFetcher",
+        "goType": "",
+        "typescriptType": "any",
+        "required": true,
         "public": true,
         "comments": []
       }

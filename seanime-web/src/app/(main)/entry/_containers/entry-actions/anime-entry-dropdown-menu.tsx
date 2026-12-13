@@ -18,6 +18,7 @@ import {
     __animeEntryUnmatchFilesModalIsOpenAtom,
     AnimeEntryUnmatchFilesModal,
 } from "@/app/(main)/entry/_containers/entry-actions/anime-entry-unmatch-files-modal"
+import { libraryExplorer_isSelectingPathsAtom, libraryExplorer_matchTargetAtom } from "@/app/(main)/_features/library-explorer/library-explorer.atoms"
 import { IconButton } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { copyToClipboard, openTab } from "@/lib/helpers/browser"
@@ -25,7 +26,7 @@ import { isCustomSource } from "@/lib/server/utils"
 import { useSetAtom } from "jotai"
 import React from "react"
 import { BiDotsVerticalRounded, BiFolder, BiRightArrowAlt } from "react-icons/bi"
-import { FiArrowUpRight, FiDownload, FiTrash } from "react-icons/fi"
+import { FiArrowUpRight, FiCheckCircle, FiDownload, FiTrash } from "react-icons/fi"
 import { LuCopy, LuFolderTree, LuGlobe, LuImage } from "react-icons/lu"
 import { MdOutlineRemoveDone } from "react-icons/md"
 import { SiMyanimelist } from "react-icons/si"
@@ -46,6 +47,8 @@ export function AnimeEntryDropdownMenu({ entry, details }: { entry: Anime_Entry,
 
     const setBulkDeleteFilesModalOpen = useSetAtom(__bulkDeleteFilesModalIsOpenAtom)
     const setAnimeEntryUnmatchFilesModalOpen = useSetAtom(__animeEntryUnmatchFilesModalIsOpenAtom)
+    const setExplorerMatchTarget = useSetAtom(libraryExplorer_matchTargetAtom)
+    const setExplorerSelecting = useSetAtom(libraryExplorer_isSelectingPathsAtom)
     const setDownloadFilesModalOpen = useSetAtom(__animeEntryDownloadFilesModalIsOpenAtom)
 
     const { openDirInLibraryExplorer } = useLibraryExplorer()
@@ -110,9 +113,20 @@ export function AnimeEntryDropdownMenu({ entry, details }: { entry: Anime_Entry,
                 </DropdownMenuItem>
 
 
-                {(isLibraryView && inLibrary && !entry._isNakamaEntry) && <>
+                {(isLibraryView && !entry._isNakamaEntry) && <>
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel>Bulk actions</DropdownMenuLabel>
+                    <DropdownMenuItem
+                        className="flex justify-between"
+                        onClick={() => {
+                            setExplorerMatchTarget({ mediaId: entry.mediaId, title: entry.media?.title?.userPreferred || entry.media?.title?.english || entry.media?.title?.romaji || "anime" })
+                            setExplorerSelecting(true)
+                            openDirInLibraryExplorer(entry.localFiles?.[0]?.path ? entry.localFiles[0].path : "")
+                        }}
+                    >
+                        <span className="flex items-center gap-2"><FiCheckCircle className="text-lg" /> Match files</span> <BiRightArrowAlt />
+                    </DropdownMenuItem>
+                    {inLibrary && <>
                     <DropdownMenuItem
                         className="flex justify-between"
                         onClick={() => setDownloadFilesModalOpen(p => !p)}
@@ -132,6 +146,7 @@ export function AnimeEntryDropdownMenu({ entry, details }: { entry: Anime_Entry,
                     >
                         <span className="flex items-center gap-2"><FiTrash className="text-lg" /> Delete some files</span> <BiRightArrowAlt />
                     </DropdownMenuItem>
+                    </>}
                 </>}
 
                 <PluginAnimePageDropdownItems media={entry.media!} />

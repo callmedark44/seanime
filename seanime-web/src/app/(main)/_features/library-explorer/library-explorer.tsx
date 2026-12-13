@@ -1,4 +1,5 @@
 import { useGetLibraryExplorerFileTree, useRefreshLibraryExplorerFileTree } from "@/api/generated/library_explorer.hooks"
+import { useAnimeEntryManualMatch } from "@/api/hooks/anime_entries.hooks"
 import { AL_BaseAnime, Anime_LocalFile, Anime_LocalFileType, LibraryExplorer_FileTreeNodeJSON } from "@/api/generated/types"
 import { useOpenInExplorer } from "@/api/hooks/explorer.hooks"
 import { useDeleteLocalFiles, useUpdateLocalFileData, useUpdateLocalFiles } from "@/api/hooks/localfiles.hooks"
@@ -64,6 +65,7 @@ import {
     LibraryExplorer_Filter,
     libraryExplorer_isSelectingPathsAtom,
     libraryExplorer_matchLocalFilesAtom,
+    libraryExplorer_matchTargetAtom,
     libraryExplorer_openDirectoryAtom,
     libraryExplorer_selectedNodeAtom,
     libraryExplorer_selectedPathsAtom,
@@ -336,6 +338,13 @@ export function LibraryExplorer() {
 
     const [selectedPaths, setSelectedPaths] = useAtom(libraryExplorer_selectedPathsAtom)
 
+    // Drag-paint can also start from a plain drag while holding Ctrl/Cmd,
+    // without explicitly toggling selection mode.
+    const selectingRef = React.useRef(isSelectingPaths)
+    React.useEffect(() => {
+        selectingRef.current = isSelectingPaths
+    }, [isSelectingPaths])
+
     const dragPaintState = React.useRef<LibraryExplorerDragPaintState>({
         active: false,
         moved: false,
@@ -397,8 +406,10 @@ export function LibraryExplorer() {
         })
     }, [])
 
-    const handleDragPaintStart = React.useCallback((node: LibraryExplorer_FileTreeNodeJSON) => {
-        if (!isSelectingPaths) return
+    const handleDragPaintStart = React.useCallback((node: LibraryExplorer_FileTreeNodeJSON, ctrlHeld: boolean = false) => {
+        // Dragging on a row always paints a selection; the tree container opts out
+        // of drawer dragging (data-vaul-no-drag), and Ctrl/Cmd also enables selection mode.
+        void ctrlHeld
 
         const paths = libraryExplorer_collectFilePaths(node)
         if (paths.length === 0) return
@@ -410,7 +421,7 @@ export function LibraryExplorer() {
             lastPath: node.path,
             startNode: node,
         }
-    }, [isSelectingPaths, selectedPaths])
+    }, [selectedPaths])
 
     const handleDragPaintEnter = React.useCallback((node: LibraryExplorer_FileTreeNodeJSON) => {
         const state = dragPaintState.current
@@ -434,13 +445,32 @@ export function LibraryExplorer() {
                     dragPaintState.current.moved = false
                 }, 0)
             }
+            // A drag started with Ctrl/Cmd implicitly enables selection mode.
+            if (!selectingRef.current) {
+                selectingRef.current = true
+                setIsSelectingPaths(true)
+            }
+        }
+
+        // During a drag the pointer is captured, so pointerenter does not fire on
+        // rows being passed over. Hit-test manually instead.
+        const moveDragPaint = (e: PointerEvent) => {
+            if (!dragPaintState.current.active) return
+            const el = document.elementFromPoint(e.clientX, e.clientY)
+            const row = el?.closest?.("[data-explorer-path]")
+            const path = row?.getAttribute("data-explorer-path")
+            if (!path || path === dragPaintState.current.lastPath) return
+            const node = nodeByPathRef.current.get(path)
+            if (node) dragPaintEnterRef.current(node)
         }
 
         window.addEventListener("pointerup", endDragPaint)
         window.addEventListener("pointercancel", endDragPaint)
+        window.addEventListener("pointermove", moveDragPaint)
         return () => {
             window.removeEventListener("pointerup", endDragPaint)
             window.removeEventListener("pointercancel", endDragPaint)
+            window.removeEventListener("pointermove", moveDragPaint)
         }
     }, [])
 
@@ -455,6 +485,15 @@ export function LibraryExplorer() {
         if (!fileTree?.root) return []
         return flattenTreeNodes(userMedia, fileTree.root, expandedNodes, searchTerm.toLowerCase(), selectedFilter)
     }, [fileTree?.root, expandedNodes, searchTerm, selectedFilter, userMedia])
+
+    const nodeByPathRef = React.useRef<Map<string, LibraryExplorer_FileTreeNodeJSON>>(new Map())
+    React.useEffect(() => {
+        nodeByPathRef.current = new Map(flattenedItems.map(item => [item.node.path, item.node]))
+    }, [flattenedItems])
+    const dragPaintEnterRef = React.useRef(handleDragPaintEnter)
+    React.useEffect(() => {
+        dragPaintEnterRef.current = handleDragPaintEnter
+    }, [handleDragPaintEnter])
 
     // Select directory user wants to open
     const [directoryToOpen, setDirectoryToOpen] = useAtom(libraryExplorer_openDirectoryAtom)
@@ -670,7 +709,7 @@ export function LibraryExplorer() {
                         )}
                     </div>
 
-                    <div className="flex-1 library-explorer-tree-container" data-vaul-no-drag={isSelectingPaths ? "" : undefined}>
+                    <div className="flex-1 library-explorer-tree-container" data-vaul-no-drag="">
                         <Virtuoso
                             ref={ref}
                             data={flattenedItems}
@@ -765,7 +804,24 @@ export function LibraryExplorerBulkActions(props: LibraryExplorerBulkActionsProp
 
     const [isSelectingPaths] = useAtom(libraryExplorer_isSelectingPathsAtom)
     const [selectedPaths] = useAtom(libraryExplorer_selectedPathsAtom)
+    const [matchTarget, setMatchTarget] = useAtom(libraryExplorer_matchTargetAtom)
     const [deleteModalOpen, setDeleteModalOpen] = React.useState(false)
+
+    const { mutate: manualMatch, isPending: isMatchingToTarget } = useAnimeEntryManualMatch()
+
+    function handleMatchToTarget(ordered: boolean) {
+        if (!matchTarget || !selectedPaths.size) return
+        manualMatch({
+            paths: Array.from(selectedPaths),
+            mediaId: matchTarget.mediaId,
+            ordered,
+        }, {
+            onSuccess: () => {
+                setMatchTarget(null)
+                toast.success(ordered ? "Files matched in order" : "Files matched")
+            },
+        })
+    }
 
     const selectedPathFileNodes = fileNodes?.filter(n => selectedPaths.has(n.path))
     const shouldShowUnmatchFiles = selectedPathFileNodes?.some(n => n.kind === "file" && !!n.localFile && !!n.localFile?.mediaId)
@@ -792,6 +848,26 @@ export function LibraryExplorerBulkActions(props: LibraryExplorerBulkActionsProp
         <>
             {isSelectingPaths && !!selectedPathFileNodes?.length && (
                 <>
+                    {!!matchTarget && <>
+                        <Button
+                            leftIcon={<VscVerified />}
+                            size="sm"
+                            intent="primary-subtle"
+                            loading={isMatchingToTarget}
+                            onClick={() => handleMatchToTarget(false)}
+                        >
+                            Match to {matchTarget.title}
+                        </Button>
+                        <Button
+                            leftIcon={<LuFolderSync />}
+                            size="sm"
+                            intent="primary-subtle"
+                            loading={isMatchingToTarget}
+                            onClick={() => handleMatchToTarget(true)}
+                        >
+                            Match in order
+                        </Button>
+                    </>}
                     <Button
                         leftIcon={<MdOutlineRemoveDone className="text-xl" />}
                         size="sm"
@@ -841,7 +917,7 @@ interface VirtualizedTreeNodeProps {
     localFiles: Record<string, Anime_LocalFile> | undefined
     selectedPaths: Set<string>
     onPathSelection: (node: LibraryExplorer_FileTreeNodeJSON, checked: boolean) => void
-    onDragPaintStart: (node: LibraryExplorer_FileTreeNodeJSON) => void
+    onDragPaintStart: (node: LibraryExplorer_FileTreeNodeJSON, ctrlHeld?: boolean) => void
     onDragPaintEnter: (node: LibraryExplorer_FileTreeNodeJSON) => void
     dragPaintState: React.MutableRefObject<LibraryExplorerDragPaintState>
     windowWidth: number
@@ -1220,6 +1296,7 @@ const VirtualizedTreeNode = memo(({
             >
                 <ContextMenuTrigger>
                     <div
+                        data-explorer-path={node.path}
                         className={cn(
                             "flex items-center px-2 h-10 rounded-md cursor-pointer select-none group/tree-node transition-all duration-150 border border-transparent",
                             !isSelected && "hover:bg-white/[0.03]",
@@ -1231,7 +1308,8 @@ const VirtualizedTreeNode = memo(({
                         onPointerDown={(e) => {
                             if (e.button !== 0) return
                             if ((e.target as HTMLElement).closest("button, input, [role='checkbox'], a, [data-no-drag]")) return
-                            onDragPaintStart(node)
+                            e.stopPropagation()
+                            onDragPaintStart(node, e.ctrlKey || e.metaKey)
                         }}
                         onPointerEnter={() => onDragPaintEnter(node)}
                         onClick={handleClick}

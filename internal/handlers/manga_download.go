@@ -2,21 +2,51 @@ package handlers
 
 import (
 	"archive/zip"
+	"context"
 	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"seanime/internal/api/anilist"
 	"seanime/internal/core"
 	"seanime/internal/events"
 	"seanime/internal/manga"
 	chapter_downloader "seanime/internal/manga/downloader"
 	seanimeutil "seanime/internal/util"
+	"seanime/internal/util/limiter"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 )
+
+// ensureMangaInPlanning adds the manga to the user's AniList list as Planning when it is missing.
+func (h *Handler) ensureMangaInPlanning(ctx context.Context, mediaId int) {
+	if h.App.AnilistPlatformRef == nil || h.App.AnilistPlatformRef.Get() == nil {
+		return
+	}
+	if collection, err := h.App.GetMangaCollection(false); err == nil && collection != nil {
+		if _, found := collection.GetListEntryFromMangaId(mediaId); found {
+			return
+		}
+	}
+	client := h.App.AnilistPlatformRef.Get().GetAnilistClient()
+	if client == nil {
+		return
+	}
+	rateLimiter := limiter.NewAnilistLimiter()
+	rateLimiter.Wait()
+	status := anilist.MediaListStatusPlanning
+	scoreRaw := 0
+	progress := 0
+	if _, err := client.UpdateMediaListEntry(ctx, &mediaId, &status, &scoreRaw, &progress, nil, nil); err != nil {
+		h.App.Logger.Warn().Err(err).Int("mediaId", mediaId).Msg("manga: Failed to add manga to Planning")
+		return
+	}
+	h.App.Logger.Debug().Int("mediaId", mediaId).Msg("manga: Added manga to Planning")
+	_, _ = h.App.RefreshMangaCollection()
+}
 
 // splitChapterArchivePath splits "Title/1.cbz/01.jxl" into "Title/1.cbz" and "01.jxl".
 func splitChapterArchivePath(p string) (archiveRel string, entryName string, ok bool) {
@@ -108,6 +138,9 @@ func (h *Handler) HandleDownloadMangaChapters(c echo.Context) error {
 	}
 
 	h.App.WSEventManager.SendEvent(events.InfoToast, "Adding chapters to download queue...")
+
+	// Keep the user's AniList list in sync: downloaded manga are added as Planning.
+	h.ensureMangaInPlanning(c.Request().Context(), b.MediaId)
 
 	// Resolve the manga title so downloads can be grouped under a named folder.
 	title := ""

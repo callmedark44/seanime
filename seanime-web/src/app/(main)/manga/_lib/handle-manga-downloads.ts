@@ -19,6 +19,16 @@ import { toast } from "sonner"
  */
 const __manga_entryDownloadDataAtom = atom<Manga_MediaDownloadData | undefined>(undefined)
 
+/**
+ * Per-chapter page progress pushed by the server while downloading.
+ */
+export const __manga_chapterDownloadProgressAtom = atom<Record<string, { downloaded: number, total: number }>>({})
+
+export function useChapterDownloadProgress(chapterId: string | undefined) {
+    const progressMap = useAtomValue(__manga_chapterDownloadProgressAtom)
+    return chapterId ? progressMap[chapterId] : undefined
+}
+
 export type MangaDownloadChapterItem = { provider: string, chapterId: string, chapterNumber: string, queued: boolean, downloaded: boolean }
 
 /**

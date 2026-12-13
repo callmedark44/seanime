@@ -6,7 +6,7 @@ import { MangaManualMappingModal } from "@/app/(main)/manga/_containers/chapter-
 import { ChapterReaderDrawer } from "@/app/(main)/manga/_containers/chapter-reader/chapter-reader-drawer"
 import { __manga_selectedChapterAtom } from "@/app/(main)/manga/_lib/handle-chapter-reader"
 import { useHandleMangaChapters } from "@/app/(main)/manga/_lib/handle-manga-chapters"
-import { useHandleDownloadMangaChapter } from "@/app/(main)/manga/_lib/handle-manga-downloads"
+import { __manga_chapterDownloadProgressAtom, useHandleDownloadMangaChapter } from "@/app/(main)/manga/_lib/handle-manga-downloads"
 import { __manga_preferencesHydratedAtom } from "@/app/(main)/manga/_lib/handle-manga-selected-provider"
 import { getChapterNumberFromChapter, useMangaChapterListRowSelection, useMangaDownloadDataUtils } from "@/app/(main)/manga/_lib/handle-manga-utils"
 import { LANGUAGES_LIST } from "@/app/(main)/manga/_lib/language-map"
@@ -48,6 +48,9 @@ export function ChapterList(props: ChapterListProps) {
         downloadDataLoading,
         ...rest
     } = props
+
+    // Live per-chapter download progress (pages downloaded / total).
+    const downloadProgressMap = useAtomValue(__manga_chapterDownloadProgressAtom)
 
     /**
      * Find chapter container
@@ -108,6 +111,7 @@ export function ChapterList(props: ChapterListProps) {
         isChapterQueued,
         isChapterDownloaded,
         isChapterLocal,
+        getLocalDownloadedChapter,
     } = useMangaDownloadDataUtils(downloadData, downloadDataLoading)
 
     const { inject, remove } = useSeaCommandInject()
@@ -179,24 +183,43 @@ export function ChapterList(props: ChapterListProps) {
                             icon={<LuDownload className="text-xl" />}
                             className="opacity-50 hover:opacity-100"
                         />}
-                        {isChapterQueued(row.original) && <p className="text-[--muted]">Queued</p>}
+                        {isChapterQueued(row.original) && <p className="text-[--muted]">
+                            {downloadProgressMap[row.original.id]
+                                ? `${downloadProgressMap[row.original.id].downloaded}/${downloadProgressMap[row.original.id].total}`
+                                : "Queued"}
+                        </p>}
                         {isChapterDownloaded(row.original) && <p className="text-[--green] px-1"><MdOutlineOfflinePin className="text-2xl" /></p>}
                         <IconButton
                             intent="gray-subtle"
                             size="md"
-                            onClick={() => setSelectedChapter({
-                                chapterId: row.original.id,
-                                chapterNumber: row.original.chapter,
-                                provider: row.original.provider,
-                                mediaId: Number(mediaId),
-                            })}
+                            onClick={() => {
+                                // Open the local copy when the chapter only exists on disk.
+                                const localChapter = !isChapterDownloaded(row.original) ? undefined : getLocalDownloadedChapter(row.original)
+                                const storedHere = (downloadData?.downloaded[row.original.provider]?.findIndex(n => n.chapterId === row.original.id) ?? -1) !== -1
+                                if (localChapter && !storedHere) {
+                                    setSelectedChapter({
+                                        chapterId: localChapter.chapterId,
+                                        chapterNumber: localChapter.chapterNumber,
+                                        provider: localChapter.provider,
+                                        mediaId: Number(mediaId),
+                                    })
+                                    return
+                                }
+                                setSelectedChapter({
+                                    chapterId: row.original.id,
+                                    chapterNumber: row.original.chapter,
+                                    provider: row.original.provider,
+                                    mediaId: Number(mediaId),
+                                })
+                            }}
                             icon={<GiOpenBook />}
                         />
                     </div>
                 )
             },
         },
-    ]), [chapterIdToNumbersMap, selectedExtension, isSendingDownloadRequest, isChapterDownloaded, downloadData, mediaId, isChapterRead])
+    ]), [chapterIdToNumbersMap, selectedExtension, isSendingDownloadRequest, isChapterDownloaded, getLocalDownloadedChapter, downloadData, mediaId,
+        isChapterRead, downloadProgressMap])
 
     const unreadChapters = React.useMemo(() => chapterContainer?.chapters?.filter(ch => retainUnreadChapters(ch)) ?? [], [chapterContainer, entry])
     const allChapters = React.useMemo(() => chapterContainer?.chapters?.toReversed() ?? [], [chapterContainer])

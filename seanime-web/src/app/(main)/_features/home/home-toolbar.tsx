@@ -90,13 +90,12 @@ export function HomeToolbar(props: HomeToolbarProps) {
                 >
                     {nakamaStatus?.hostConnectionStatus?.username}'s Library
                 </Tooltip>}
-                {(!isExtensionsLoading && !allExtensions?.extensions?.some(n => n.type === "anime-torrent-provider") && serverStatus?.settings?.library?.torrentProvider !== TORRENT_PROVIDER.NONE) &&
+                {(!isExtensionsLoading && !!allExtensions && !allExtensions?.extensions?.some(n => n.type === "anime-torrent-provider") && serverStatus?.settings?.library?.torrentProvider !== TORRENT_PROVIDER.NONE) &&
                     <SeaLink href="/extensions?tab=marketplace&type=anime-torrent-provider">
                         <span>
                             <Tooltip
                                 trigger={<Button
                                     data-home-toolbar-missing-extensions-button
-                                    className="animate-bounce"
                                     intent={"warning"}
                                     leftIcon={<HiExclamation className="text-2xl" />}
                                 >

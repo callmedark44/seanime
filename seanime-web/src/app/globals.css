@@ -171,6 +171,26 @@
 html {
     background-color: var(--background);
     color: var(--foreground);
+    /* Reserve the scrollbar so opening a dropdown/modal (scroll lock) does not shift the layout. */
+    scrollbar-gutter: stable;
+}
+
+/* Hide scrollbars globally (including the window scrollbar).*/
+html, body, #root {
+    scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar {
+    display: none;
+}
+
+/* react-remove-scroll compensates for the hidden scrollbar with body padding,
+   which shifts fixed/full-width content. The reserved gutter makes that unnecessary. */
+body[data-scroll-locked] {
+    padding-right: 0 !important;
+    margin-right: 0 !important;
 }
 
 body {
@@ -478,20 +498,22 @@ h6 {
 /*}*/
 
 @media screen and (min-width: 1024px) {
+    /* The stable scrollbar gutter prevents any layout shift when scrolling is
+       locked, so these compensations would only introduce one. */
     body[data-scroll-locked] .scroll-locked-offset {
-        padding-right: 8px;
+        padding-right: 0;
     }
 
     body[data-scroll-locked] .scroll-locked-offset-relative {
-        right: 8px;
+        right: 0;
     }
 
     body[data-scroll-locked] .scroll-locked-offset-fixed {
-        width: calc(100vw - 8px) !important;
+        width: 100vw !important;
     }
 
     body[data-scroll-locked] .scroll-locked-offset-width {
-        width: calc(100vw + 5rem - 8px) !important;
+        width: calc(100vw + 5rem) !important;
     }
 }
 

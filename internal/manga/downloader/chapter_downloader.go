@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/goccy/go-json"
 	"github.com/rs/zerolog"
@@ -98,6 +99,15 @@ type (
 	}
 
 	//+-------------------------------------------------------------------------------------------------------------------+
+
+	// ChapterDownloadProgressEvent reports per-page download progress.
+	ChapterDownloadProgressEvent struct {
+		Provider   string `json:"provider"`
+		MediaId    int    `json:"mediaId"`
+		ChapterId  string `json:"chapterId"`
+		Downloaded int    `json:"downloaded"`
+		Total      int    `json:"total"`
+	}
 
 	// Registry stored in 📄 registry.json for each chapter download.
 	Registry map[int]PageInfo
@@ -357,6 +367,8 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 	batchSize := calculateBatchSize(len(queueInfo.Pages))
 
 	var wg sync.WaitGroup
+	var downloadedCount atomic.Int32
+	totalPages := len(queueInfo.Pages)
 	semaphore := make(chan struct{}, batchSize) // Semaphore to control concurrency
 	for _, page := range queueInfo.Pages {
 		semaphore <- struct{}{} // Acquire semaphore
@@ -371,7 +383,17 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 				//cd.logger.Warn().Msg("chapter downloader: Download goroutine canceled")
 				return
 			default:
-				cd.downloadPage(page, chapterRoot, registry, convertToJXL)
+				if cd.downloadPage(page, chapterRoot, registry, convertToJXL) {
+					// Events can arrive out of order; clients keep the highest count.
+					downloaded := int(downloadedCount.Add(1))
+					cd.wsEventManager.SendEvent(events.ChapterDownloadProgress, ChapterDownloadProgressEvent{
+						Provider:   queueInfo.Provider,
+						MediaId:    queueInfo.MediaId,
+						ChapterId:  queueInfo.ChapterId,
+						Downloaded: downloaded,
+						Total:      totalPages,
+					})
+				}
 			}
 		}(page, &registry)
 	}
@@ -407,9 +429,8 @@ func (cd *Downloader) downloadChapterImages(queueInfo *QueueInfo) (err error) {
 	return
 }
 
-// downloadPage downloads a single page from the URL and saves it to the destination directory.
-// It also updates the Registry with the page information.
-func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *os.Root, registry *Registry, convertToJXL bool) {
+// downloadPage downloads a single page, updates the registry and reports whether it was saved.
+func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *os.Root, registry *Registry, convertToJXL bool) bool {
 
 	defer util.HandlePanicInModuleThen("manga/downloader/downloadImage", func() {
 	})
@@ -427,14 +448,14 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 	}
 	if err != nil {
 		cd.logger.Error().Err(err).Msgf("chapter downloader: Failed to get image from URL %s", page.URL)
-		return
+		return false
 	}
 
 	// Get the image format
 	width, height, format, err := util.DetectImageFormatAndDimensions(buf, page.URL)
 	if err != nil {
 		cd.logger.Error().Err(err).Msgf("chapter downloader: Failed to decode image format from URL %s", page.URL)
-		return
+		return false
 	}
 
 	// Convert the panel to JPEG XL (order is preserved: the registry index and
@@ -443,7 +464,7 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 		jxlData, jxlWidth, jxlHeight, jxlErr := util.EncodeJXL(bytes.NewReader(buf))
 		if jxlErr != nil {
 			cd.logger.Error().Err(jxlErr).Msgf("chapter downloader: Failed to convert image to JXL from URL %s", page.URL)
-			return
+			return false
 		}
 		buf, width, height, format = jxlData, jxlWidth, jxlHeight, "jxl"
 	}
@@ -453,7 +474,7 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 	file, err := chapterRoot.Create(filename)
 	if err != nil {
 		cd.logger.Error().Err(err).Msgf("chapter downloader: Failed to create file for image %s", imgID)
-		return
+		return false
 	}
 	defer file.Close()
 
@@ -461,7 +482,7 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 	_, err = io.Copy(file, bytes.NewReader(buf))
 	if err != nil {
 		cd.logger.Error().Err(err).Msgf("image downloader: Failed to write image data to file for image from %s", page.URL)
-		return
+		return false
 	}
 
 	// Update registry
@@ -476,7 +497,7 @@ func (cd *Downloader) downloadPage(page *hibikemanga.ChapterPage, chapterRoot *o
 	}
 	cd.downloadMu.Unlock()
 
-	return
+	return true
 }
 
 ////////////////////////

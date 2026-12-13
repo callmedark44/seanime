@@ -24,6 +24,36 @@ export function FilepathSelector(props: FilepathSelectorProps) {
 
     const allFilesChecked = filepaths.length === allFilepaths.length
 
+    // Drag-paint: dragging across rows paints the initial toggle state.
+    const dragModeRef = React.useRef<"select" | "deselect" | null>(null)
+    const dragMovedRef = React.useRef(false)
+
+    const paintPath = React.useCallback((path: string, mode: "select" | "deselect") => {
+        onFilepathSelected(prev => {
+            if (mode === "select") {
+                return prev.includes(path) ? prev : [...prev, path]
+            }
+            return prev.filter(p => p !== path)
+        })
+    }, [onFilepathSelected])
+
+    React.useEffect(() => {
+        const stop = () => {
+            dragModeRef.current = null
+            if (dragMovedRef.current) {
+                window.setTimeout(() => {
+                    dragMovedRef.current = false
+                }, 0)
+            }
+        }
+        window.addEventListener("pointerup", stop)
+        window.addEventListener("pointercancel", stop)
+        return () => {
+            window.removeEventListener("pointerup", stop)
+            window.removeEventListener("pointercancel", stop)
+        }
+    }, [])
+
     return (
         <>
             <div
@@ -51,7 +81,18 @@ export function FilepathSelector(props: FilepathSelectorProps) {
                     {allFilepaths?.toSorted((a, b) => a.localeCompare(b)).map((path, index) => (
                         <div
                             key={`${path}-${index}`}
-                            className="py-2"
+                            className="py-2 select-none"
+                            onPointerDown={(e) => {
+                                if (e.button !== 0) return
+                                dragModeRef.current = filepaths.includes(path) ? "deselect" : "select"
+                                dragMovedRef.current = false
+                            }}
+                            onPointerEnter={() => {
+                                const mode = dragModeRef.current
+                                if (!mode) return
+                                dragMovedRef.current = true
+                                paintPath(path, mode)
+                            }}
                         >
                             <div className="flex items-center">
                                 <Checkbox

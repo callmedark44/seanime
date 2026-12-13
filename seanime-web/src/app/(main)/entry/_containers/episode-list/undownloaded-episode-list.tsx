@@ -2,14 +2,17 @@ import { AL_BaseAnime, Anime_EntryDownloadInfo } from "@/api/generated/types"
 import { EpisodeGridItem } from "@/app/(main)/_features/anime/_components/episode-grid-item"
 import { PluginEpisodeGridItemMenuItems } from "@/app/(main)/_features/plugin/actions/plugin-actions"
 import { useHasTorrentProvider } from "@/app/(main)/_hooks/use-server-status"
+import { Button } from "@/components/ui/button"
+import { libraryExplorer_drawerOpenAtom, libraryExplorer_isSelectingPathsAtom, libraryExplorer_matchTargetAtom } from "@/app/(main)/_features/library-explorer/library-explorer.atoms"
 import { EpisodeListGrid } from "@/app/(main)/entry/_components/episode-list-grid"
 import {
     __torrentSearch_selectionAtom,
     __torrentSearch_selectionEpisodeAtom,
 } from "@/app/(main)/entry/_containers/torrent-search/torrent-search-drawer"
-import { useSetAtom } from "jotai"
+import { useAtomValue, useSetAtom } from "jotai"
 import React, { startTransition } from "react"
 import { BiCalendarAlt, BiDownload } from "react-icons/bi"
+import { LuFolderSync } from "react-icons/lu"
 import { EpisodeItemInfoModalButton } from "./episode-item"
 
 export function UndownloadedEpisodeList({ downloadInfo, media, watchedProgress, maxCol }: {
@@ -23,6 +26,9 @@ export function UndownloadedEpisodeList({ downloadInfo, media, watchedProgress, 
 
     const setTorrentSearchIsOpen = useSetAtom(__torrentSearch_selectionAtom)
     const setTorrentSearchEpisode = useSetAtom(__torrentSearch_selectionEpisodeAtom)
+    const setMatchTarget = useSetAtom(libraryExplorer_matchTargetAtom)
+    const setExplorerSelecting = useSetAtom(libraryExplorer_isSelectingPathsAtom)
+    const setExplorerOpen = useSetAtom(libraryExplorer_drawerOpenAtom)
 
     const { hasTorrentProvider } = useHasTorrentProvider()
 
@@ -38,6 +44,16 @@ export function UndownloadedEpisodeList({ downloadInfo, media, watchedProgress, 
             <p className={""}>
                 {text}
             </p>
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm text-[--muted]">Already downloaded this?</p>
+                <Button intent="primary-subtle" size="sm" leftIcon={<LuFolderSync />} onClick={() => {
+                    setMatchTarget({ mediaId: media.id, title: media.title?.userPreferred || media.title?.english || media.title?.romaji || "anime" })
+                    setExplorerSelecting(true)
+                    setExplorerOpen(true)
+                }}>
+                    Match your file
+                </Button>
+            </div>
             <EpisodeListGrid maxCol={maxCol}>
                 {episodes?.sort((a, b) => a.episodeNumber - b.episodeNumber).slice(0, 28).map((ep, idx) => {
                     if (!ep.episode) return null

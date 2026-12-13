@@ -4,15 +4,18 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"seanime/internal/api/anilist"
 	"seanime/internal/database/db"
 	"seanime/internal/database/models"
 	"seanime/internal/events"
+	"seanime/internal/extension"
 	"seanime/internal/hook"
 	chapter_downloader "seanime/internal/manga/downloader"
 	manga_providers "seanime/internal/manga/providers"
 	"seanime/internal/util"
 	"seanime/internal/util/filecache"
+	"slices"
 	"sync"
 
 	"github.com/rs/zerolog"
@@ -302,7 +305,72 @@ func (d *Downloader) GetMediaDownloads(mediaId int, cached bool) (ret MediaDownl
 		d.hydrateMediaMap()
 	}
 
-	return d.mediaMap.getMediaDownload(mediaId, d.database)
+	ret, err = d.mediaMap.getMediaDownload(mediaId, d.database)
+	if err != nil {
+		return ret, err
+	}
+
+	// Chapters already stored in the local source directories count as downloaded.
+	if localChapters := d.getLocalDownloadedChapters(mediaId); len(localChapters) > 0 {
+		if ret.Downloaded == nil {
+			ret.Downloaded = localChapters
+		} else {
+			for provider, chapters := range localChapters {
+				existing := ret.Downloaded[provider]
+				for _, chapter := range chapters {
+					if !slices.ContainsFunc(existing, func(e ProviderDownloadMapChapterInfo) bool {
+						return e.ChapterID == chapter.ChapterID
+					}) {
+						existing = append(existing, chapter)
+					}
+				}
+				ret.Downloaded[provider] = existing
+			}
+		}
+	}
+
+	return ret, err
+}
+
+// getLocalDownloadedChapters lists chapters available in the configured local
+// source directories for the given media. The local provider maps the AniList
+// titles to the folder names on disk.
+func (d *Downloader) getLocalDownloadedChapters(mediaId int) ProviderDownloadMap {
+	localProviderB, ok := extension.GetExtension[extension.MangaProviderExtension](d.repository.extensionBankRef.Get(), manga_providers.LocalProvider)
+	if !ok {
+		return nil
+	}
+	if _, ok := localProviderB.GetProvider().(*manga_providers.Local); !ok {
+		return nil
+	}
+	if d.getMangaCollection == nil {
+		return nil
+	}
+	collection, err := d.getMangaCollection()
+	if err != nil || collection == nil {
+		return nil
+	}
+	listEntry, found := collection.GetListEntryFromMangaId(mediaId)
+	if !found || listEntry.GetMedia() == nil {
+		return nil
+	}
+	container, err := d.repository.GetMangaChapterContainer(&GetMangaChapterContainerOptions{
+		Provider: manga_providers.LocalProvider,
+		MediaId:  mediaId,
+		Titles:   listEntry.GetMedia().GetAllTitles(),
+		Year:     listEntry.GetMedia().GetStartYearSafe(),
+	})
+	if err != nil || container == nil || len(container.Chapters) == 0 {
+		return nil
+	}
+	chapters := make([]ProviderDownloadMapChapterInfo, 0, len(container.Chapters))
+	for _, chapter := range container.Chapters {
+		chapters = append(chapters, ProviderDownloadMapChapterInfo{
+			ChapterID:     chapter.ID,
+			ChapterNumber: chapter.Chapter,
+		})
+	}
+	return ProviderDownloadMap{manga_providers.LocalProvider: chapters}
 }
 
 func (d *Downloader) RunChapterDownloadQueue() {
@@ -499,8 +567,14 @@ func (d *Downloader) hydrateMediaMap() {
 		ret = *ev.MediaMap
 	}
 
+	changed := d.mediaMap == nil || !reflect.DeepEqual(*d.mediaMap, ret)
+
 	d.mediaMap = &ret
 
-	// When done refreshing, send a message to the client to refetch the download data
-	d.wsEventManager.SendEvent(events.RefreshedMangaDownloadData, nil)
+	// Only notify the client when the map actually changed. A client refetch
+	// triggered by this event rebuilds the map, so notifying unconditionally
+	// would loop forever.
+	if changed {
+		d.wsEventManager.SendEvent(events.RefreshedMangaDownloadData, nil)
+	}
 }

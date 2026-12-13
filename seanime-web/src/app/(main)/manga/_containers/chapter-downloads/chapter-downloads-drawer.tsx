@@ -3,7 +3,7 @@ import { useGetMangaCollection } from "@/api/hooks/manga.hooks"
 import { useGetMangaDownloadsList } from "@/api/hooks/manga_download.hooks"
 import { MediaEntryCard } from "@/app/(main)/_features/media/_components/media-entry-card"
 
-import { useHandleMangaChapterDownloadQueue } from "@/app/(main)/manga/_lib/handle-manga-downloads"
+import { __manga_chapterDownloadProgressAtom, useHandleMangaChapterDownloadQueue } from "@/app/(main)/manga/_lib/handle-manga-downloads"
 import { LuffyError } from "@/components/shared/luffy-error"
 import { SeaLink } from "@/components/shared/sea-link"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,7 @@ import { Modal } from "@/components/ui/modal"
 import { ProgressBar } from "@/components/ui/progress-bar"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { atom } from "jotai"
-import { useAtom } from "jotai/react"
+import { useAtom, useAtomValue } from "jotai/react"
 import React from "react"
 import { MdClear } from "react-icons/md"
 import { PiWarningOctagonDuotone } from "react-icons/pi"
@@ -81,6 +81,9 @@ export function ChapterDownloadQueue(props: ChapterDownloadQueueProps) {
     } = useHandleMangaChapterDownloadQueue()
 
     const isMutating = isStartingDownloadQueue || isStoppingDownloadQueue || isResettingErroredChapters || isClearingDownloadQueue
+
+    // Per-chapter page progress pushed by the server while downloading.
+    const downloadProgress = useAtomValue(__manga_chapterDownloadProgressAtom)
 
     return (
         <>
@@ -179,9 +182,21 @@ export function ChapterDownloadQueue(props: ChapterDownloadQueueProps) {
                                                     </div>
                                                 )}
                                             </div>
-                                            {item.status === "downloading" && (
-                                                <ProgressBar size="sm" isIndeterminate />
-                                            )}
+                                            {item.status === "downloading" && (() => {
+                                                const progress = downloadProgress[item.chapterId]
+                                                return (
+                                                    <div className="space-y-1">
+                                                        <ProgressBar
+                                                            size="sm"
+                                                            value={progress ? Math.round((progress.downloaded / progress.total) * 100) : undefined}
+                                                            isIndeterminate={!progress}
+                                                        />
+                                                        {progress && <p className="text-xs text-[--muted]">
+                                                            {progress.downloaded} / {progress.total} pages
+                                                        </p>}
+                                                    </div>
+                                                )
+                                            })()}
                                         </Card>
                                     )
                                 })}

@@ -27,6 +27,7 @@ export const enum WSEvents {
     WARNING_TOAST = "warning-toast",
     REFRESHED_MANGA_DOWNLOAD_DATA = "refreshed-manga-download-data",
     CHAPTER_DOWNLOAD_QUEUE_UPDATED = "chapter-download-queue-updated",
+    CHAPTER_DOWNLOAD_PROGRESS = "chapter-download-progress",
     OFFLINE_SNAPSHOT_CREATED = "offline-snapshot-created",
     MANGA_PREFERENCES_UPDATED = "manga-preferences-updated",
     MANGA_SOURCE_REFRESH_UPDATED = "manga-source-refresh-job-updated",

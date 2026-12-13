@@ -247,6 +247,14 @@ export type FetchAnimeEntrySuggestions_Variables = {
 export type AnimeEntryManualMatch_Variables = {
     paths: Array<string>
     mediaId: number
+    /**
+     *  Ordered assigns episode numbers sequentially by sorted path instead of
+     *  parsing them from file names (files keep their names on disk).
+     *
+     *  Ordered assigns episode numbers sequentially by sorted path instead of
+     *  parsing them from file names (files keep their names on disk).
+     */
+    ordered: boolean
 }
 
 /**

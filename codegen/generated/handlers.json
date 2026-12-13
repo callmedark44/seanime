@@ -1074,6 +1074,21 @@
           "typescriptType": "number",
           "required": true,
           "descriptions": []
+        },
+        {
+          "name": "Ordered",
+          "jsonName": "ordered",
+          "goType": "bool",
+          "usedStructType": "",
+          "typescriptType": "boolean",
+          "required": true,
+          "descriptions": [
+            "Ordered assigns episode numbers sequentially by sorted path instead of",
+            "parsing them from file names (files keep their names on disk).",
+            "",
+            "Ordered assigns episode numbers sequentially by sorted path instead of",
+            "parsing them from file names (files keep their names on disk)."
+          ]
         }
       ],
       "returns": "[]anime.LocalFile",
@@ -7593,6 +7608,27 @@
       "methods": [
         "DELETE"
       ],
+      "params": [],
+      "bodyFields": [],
+      "returns": "bool",
+      "returnGoType": "bool",
+      "returnTypescriptType": "boolean"
+    }
+  },
+  {
+    "name": "ensureMangaInPlanning",
+    "trimmedName": "ensureMangaInPlanning",
+    "comments": [
+      "ensureMangaInPlanning adds the manga to the user's AniList list as Planning when it is missing.",
+      ""
+    ],
+    "filepath": "internal/handlers/manga_download.go",
+    "filename": "manga_download.go",
+    "api": {
+      "summary": "",
+      "descriptions": [],
+      "endpoint": "",
+      "methods": null,
       "params": [],
       "bodyFields": [],
       "returns": "bool",
