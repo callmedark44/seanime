@@ -452,6 +452,72 @@ func (a *App) initModulesOnce() {
 
 }
 
+// renumberAbsoluteEpisodeNumbers fixes local files whose episode numbers use
+// absolute numbering from a previous season (e.g. 20-26 on a 7-episode entry)
+// by renumbering each entry's block relative to that entry. Runs in the
+// background at startup; files are never renamed on disk.
+func (a *App) renumberAbsoluteEpisodeNumbers() {
+	defer func() {
+		if r := recover(); r != nil {
+			a.Logger.Warn().Msgf("app: episode renumber panic: %v", r)
+		}
+	}()
+
+	lfs, lfsId, err := db_bridge.GetLocalFiles(a.Database)
+	if err != nil || len(lfs) == 0 || a.IsOffline() {
+		return
+	}
+
+	groups := make(map[int][]*anime.LocalFile)
+	for _, lf := range lfs {
+		if lf.MediaId > 0 && lf.Metadata != nil && lf.Metadata.Episode > 0 {
+			groups[lf.MediaId] = append(groups[lf.MediaId], lf)
+		}
+	}
+
+	// Use the already-loaded collection instead of one AniList request per entry.
+	// Fetching every entry's media on boot burned the AniList rate limit.
+	collection, err := a.AnilistPlatformRef.Get().GetAnimeCollection(context.Background(), false)
+	if err != nil || collection == nil || collection.MediaListCollection == nil {
+		return
+	}
+	episodeCounts := make(map[int]int)
+	for _, list := range collection.MediaListCollection.Lists {
+		if list == nil {
+			continue
+		}
+		for _, entry := range list.Entries {
+			if entry == nil || entry.Media == nil {
+				continue
+			}
+			episodeCounts[entry.Media.ID] = entry.Media.GetCurrentEpisodeCount()
+		}
+	}
+
+	changed := false
+	for mediaId, group := range groups {
+		total, ok := episodeCounts[mediaId]
+		if !ok {
+			// Not in the collection; skip rather than make a network request.
+			continue
+		}
+		if anime.NormalizeEpisodeBlock(group, total) {
+			changed = true
+			a.Logger.Debug().Int("mediaId", mediaId).Msg("app: Renumbered absolute episode numbers relative to entry")
+		}
+	}
+
+	if !changed {
+		return
+	}
+	if _, err := db_bridge.SaveLocalFiles(a.Database, lfsId, lfs); err != nil {
+		a.Logger.Warn().Err(err).Msg("app: Failed to save renumbered local files")
+		return
+	}
+	anime.ClearMissingEpisodesCache()
+	a.Logger.Info().Msg("app: Renumbered absolute episode numbers on local files")
+}
+
 // HandleNewDatabaseEntries initializes essential database collections.
 // It creates an empty local files collection if one does not already exist.
 func HandleNewDatabaseEntries(database *db.Database, logger *zerolog.Logger) {

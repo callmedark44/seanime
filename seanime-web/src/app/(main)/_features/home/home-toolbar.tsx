@@ -71,6 +71,14 @@ export function HomeToolbar(props: HomeToolbarProps) {
 
     const { data: allExtensions, isLoading: isExtensionsLoading } = useGetAllExtensions(false)
 
+    // Extensions register in stages while the app boots; don't flash the
+    // "missing extensions" warning before they had a chance to load.
+    const [extensionsSettled, setExtensionsSettled] = React.useState(false)
+    React.useEffect(() => {
+        const timer = setTimeout(() => setExtensionsSettled(true), 8000)
+        return () => clearTimeout(timer)
+    }, [])
+
     const [homeView, setHomeView] = useAtom(__home_currentView)
 
     const { mutate: openInExplorer } = useOpenInExplorer()
@@ -90,7 +98,7 @@ export function HomeToolbar(props: HomeToolbarProps) {
                 >
                     {nakamaStatus?.hostConnectionStatus?.username}'s Library
                 </Tooltip>}
-                {(!isExtensionsLoading && !!allExtensions && !allExtensions?.extensions?.some(n => n.type === "anime-torrent-provider") && serverStatus?.settings?.library?.torrentProvider !== TORRENT_PROVIDER.NONE) &&
+                {(extensionsSettled && !isExtensionsLoading && !!allExtensions && (allExtensions.extensions?.length ?? 0) > 0 && !allExtensions?.extensions?.some(n => n.type === "anime-torrent-provider") && serverStatus?.settings?.library?.torrentProvider !== TORRENT_PROVIDER.NONE) &&
                     <SeaLink href="/extensions?tab=marketplace&type=anime-torrent-provider">
                         <span>
                             <Tooltip

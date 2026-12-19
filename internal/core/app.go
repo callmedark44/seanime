@@ -542,6 +542,9 @@ func NewApp(configOpts *ConfigOptions, selfupdater *updater.SelfUpdater) *App {
 	// Initialize all modules that depend on settings
 	app.InitOrRefreshModules()
 
+	// Fix absolute episode numbers (e.g. 20-26 on a 7-episode entry) on existing files.
+	go app.renumberAbsoluteEpisodeNumbers()
+
 	// Load custom source extensions before fetching AniList data
 	LoadCustomSourceExtensions(extensionRepository)
 

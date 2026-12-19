@@ -151,6 +151,44 @@ func TestResizeImageDoesNotUpscale(t *testing.T) {
 	}
 }
 
+func TestImageProxyDerivesSizedVariantFromPlainCache(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 100, 50))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+
+	var hits int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(buf.Bytes())
+	}))
+	defer server.Close()
+
+	proxy := &ImageProxy{
+		CacheDir:      t.TempDir(),
+		ResizeEnabled: func() bool { return true },
+	}
+	url := server.URL + "/image.png"
+	proxy.writeCache(proxy.cacheKey(url, nil, ImageOptions{}), buf.Bytes(), "image/png")
+
+	out, _, err := proxy.GetImageWithOptions(url, nil, ImageOptions{Width: 64, Height: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, _, err := image.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Bounds().Dx() != 64 || decoded.Bounds().Dy() != 64 {
+		t.Fatalf("expected derived 64x64, got %dx%d", decoded.Bounds().Dx(), decoded.Bounds().Dy())
+	}
+	if got := atomic.LoadInt32(&hits); got != 0 {
+		t.Fatalf("expected 0 upstream requests, got %d", got)
+	}
+}
+
 func TestImageProxySkipsResizeWhenDisabled(t *testing.T) {
 	src := image.NewRGBA(image.Rect(0, 0, 100, 50))
 

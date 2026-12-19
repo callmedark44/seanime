@@ -16,6 +16,11 @@ export function clampVolumeBoost(value: number) {
     return Math.min(VOLUME_BOOST_MAX, Math.max(VOLUME_BOOST_MIN, Math.round(value * 100) / 100))
 }
 
+// mpv volume-gain is in decibels: 2x -> +6.02 dB, 3x -> +9.54 dB.
+export function volumeBoostGainDb(value: number) {
+    return Math.round(20 * Math.log10(clampVolumeBoost(value)) * 100) / 100
+}
+
 export function formatVolumeBoost(value: number) {
     return value <= VOLUME_BOOST_MIN ? "Off" : `${Math.round(value * 100)}%`
 }

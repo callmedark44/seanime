@@ -25,6 +25,7 @@ import {
     __torrentStream_currentSessionAutoSelectAtom,
 } from "@/app/(main)/entry/_containers/torrent-stream/torrent-stream-page"
 import { useHandlePlayMedia } from "@/app/(main)/entry/_lib/handle-play-media"
+import { customOrderEnabledIdsAtom, customOrderDisplayAtom, isCustomOrderEnabled, watchOrderEpisodeToEpisode } from "@/app/(main)/entry/_lib/watch-order"
 import { HoverCard } from "@/components/ui/hover-card"
 import { logger } from "@/lib/helpers/debug"
 import { atom, useAtomValue } from "jotai"
@@ -74,9 +75,18 @@ export function useVideoCorePlaylistSetup(providedState: VideoCoreLifecycleState
         }
     }, [playbackInfo?.streamUrl, mediaId])
 
+    const customOrderEnabledIds = useAtomValue(customOrderEnabledIdsAtom)
+    const setCustomOrderDisplay = useAtom(customOrderDisplayAtom)[1]
+    const watchOrder = animeEntry?.watchOrder
+    const customOrderEnabled = isCustomOrderEnabled(customOrderEnabledIds, watchOrder?.id)
+
     // Get the episodes depending on the stream type
     const episodes = React.useMemo(() => {
         if (!episodeCollection) return []
+
+        if (customOrderEnabled && watchOrder?.episodes?.length && (playbackType === "localfile" || playbackType === "nakama")) {
+            return watchOrder.episodes.map(ep => watchOrderEpisodeToEpisode(ep, animeEntry))
+        }
 
         if (playbackType === "localfile" || playbackType === "nakama") {
             return animeEntry?.episodes?.filter(ep => ep.type === "main") ?? []
@@ -86,11 +96,29 @@ export function useVideoCorePlaylistSetup(providedState: VideoCoreLifecycleState
         }
 
         return episodeCollection?.episodes ?? []
-    }, [animeEntry?.episodes, episodeCollection?.episodes, currProgressNumber, playbackType, state.playbackInfo?.playlistExternalEpisodeNumbers])
+    }, [animeEntry, episodeCollection?.episodes, currProgressNumber, playbackType, state.playbackInfo?.playlistExternalEpisodeNumbers, customOrderEnabled, watchOrder])
 
-    const currentEpisode = episodes.find?.(ep => ep.progressNumber === currProgressNumber) ?? null
-    const previousEpisode = episodes.find?.(ep => ep.progressNumber === currProgressNumber - 1) ?? null
-    const nextEpisode = episodes.find?.(ep => ep.progressNumber === currProgressNumber + 1) ?? null
+    const currentPath = playbackInfo?.episode?.localFile?.path
+    const customCurrentIndex = customOrderEnabled ? episodes.findIndex(ep => !!currentPath && ep.localFile?.path === currentPath) : -1
+    const currentEpisode = customCurrentIndex >= 0
+        ? episodes[customCurrentIndex]
+        : episodes.find?.(ep => ep.progressNumber === currProgressNumber && (!customOrderEnabled || ep.baseAnime?.id === mediaId)) ?? null
+    const previousEpisode = customCurrentIndex >= 0
+        ? (episodes[customCurrentIndex - 1] ?? null)
+        : episodes.find?.(ep => ep.progressNumber === currProgressNumber - 1 && (!customOrderEnabled || ep.baseAnime?.id === mediaId)) ?? null
+    const nextEpisode = customCurrentIndex >= 0
+        ? (episodes[customCurrentIndex + 1] ?? null)
+        : episodes.find?.(ep => ep.progressNumber === currProgressNumber + 1 && (!customOrderEnabled || ep.baseAnime?.id === mediaId)) ?? null
+
+    React.useEffect(() => {
+        if (customOrderEnabled && currentEpisode) {
+            setCustomOrderDisplay({
+                mediaId: currentEpisode.baseAnime?.id ?? mediaId ?? 0,
+                coverImage: currentEpisode.baseAnime?.coverImage?.extraLarge ?? "",
+                bannerImage: currentEpisode.baseAnime?.bannerImage ?? "",
+            })
+        }
+    }, [customOrderEnabled, currentEpisode?.localFile?.path])
 
     React.useEffect(() => {
         if (!playbackInfo || !playbackInfo.streamUrl || !currentEpisode || !episodes.length || !animeEntry) {
@@ -319,7 +347,7 @@ export function useVideoCorePlaylist() {
                 playMediaFile({
                     path: episode?.localFile?.path,
                     episode: episode,
-                    mediaId: animeEntry?.mediaId,
+                    mediaId: episode.baseAnime?.id ?? animeEntry?.mediaId,
                 })
                 break
             case "torrent":

@@ -3,6 +3,7 @@ import { CustomLibraryBanner } from "@/app/(main)/_features/anime-library/_conta
 import { PluginWebviewSlot } from "@/app/(main)/_features/plugin/webview/plugin-webviews"
 import { MissingEpisodes } from "@/app/(main)/schedule/_components/missing-episodes"
 import { UpcomingEpisodes } from "@/app/(main)/schedule/_containers/upcoming-episodes.tsx"
+import { UpcomingMangaChapters } from "@/app/(main)/schedule/_containers/upcoming-manga-chapters"
 import { PageWrapper } from "@/components/shared/page-wrapper"
 import { AppLayoutStack } from "@/components/ui/app-layout"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
@@ -28,12 +29,13 @@ export default function Page() {
 
                     <div className="hidden lg:block space-y-2">
                         <h2>Release schedule</h2>
-                        <p className="text-[--muted]">Based on your anime list</p>
+                        <p className="text-[--muted]">Based on your anime and manga lists</p>
                     </div>
 
                     <ScheduleCalendar />
                 </AppLayoutStack>
                 <UpcomingEpisodes />
+                <UpcomingMangaChapters />
                 <PluginWebviewSlot slot="schedule-screen-bottom" />
             </PageWrapper>
         </>

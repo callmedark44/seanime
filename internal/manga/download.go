@@ -355,10 +355,11 @@ func (d *Downloader) getLocalDownloadedChapters(mediaId int) ProviderDownloadMap
 		return nil
 	}
 	container, err := d.repository.GetMangaChapterContainer(&GetMangaChapterContainerOptions{
-		Provider: manga_providers.LocalProvider,
-		MediaId:  mediaId,
-		Titles:   listEntry.GetMedia().GetAllTitles(),
-		Year:     listEntry.GetMedia().GetStartYearSafe(),
+		Provider:  manga_providers.LocalProvider,
+		MediaId:   mediaId,
+		Titles:    listEntry.GetMedia().GetAllTitles(),
+		Year:      listEntry.GetMedia().GetStartYearSafe(),
+		skipCache: true, // local listings are cheap disk reads; never serve a stale empty cache
 	})
 	if err != nil || container == nil || len(container.Chapters) == 0 {
 		return nil

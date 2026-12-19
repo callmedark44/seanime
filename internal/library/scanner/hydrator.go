@@ -340,19 +340,18 @@ func (fh *FileHydrator) hydrateGroupMetadata(
 		}
 
 		// Still no episode number and the media has more than 1 episode and is not a movie
-		// We will mark it as a special episode
-		// devnote: Mark as NC?
+		// Keep it as a main episode with an unknown (0) number rather than guessing it is a special.
 		if episode == -1 {
-			lf.Metadata.Type = anime.LocalFileTypeSpecial
-			lf.Metadata.Episode = 1
-			lf.Metadata.AniDBEpisode = "S1"
+			lf.Metadata.Type = anime.LocalFileTypeMain
+			lf.Metadata.Episode = 0
+			lf.Metadata.AniDBEpisode = ""
 
 			/*Log */
 			if fh.ScanLogger != nil {
-				fh.logFileHydration(zerolog.ErrorLevel, lf, mId, episode).
-					Msg("No episode number found, file has been marked as special")
+				fh.logFileHydration(zerolog.WarnLevel, lf, mId, episode).
+					Msg("No episode number found, file has been marked as main with unknown episode number")
 			}
-			fh.ScanSummaryLogger.LogMetadataEpisodeNormalizationFailed(lf, errors.New("no episode number found"), lf.Metadata.Episode, lf.Metadata.AniDBEpisode)
+			fh.ScanSummaryLogger.LogMetadataMain(lf, lf.Metadata.Episode, lf.Metadata.AniDBEpisode)
 			return
 		}
 
@@ -433,7 +432,7 @@ func (fh *FileHydrator) hydrateGroupMetadata(
 							Str("error", err.Error()).
 							Str("reason", "Episode normalization failed"),
 						).
-						Msg("File has been marked as special")
+						Msg("File has been marked as main with parsed episode number")
 				}
 				fh.ScanSummaryLogger.LogMetadataEpisodeNormalizationFailed(lf, err, lf.Metadata.Episode, lf.Metadata.AniDBEpisode)
 			} else {
@@ -638,21 +637,18 @@ func (fh *FileHydrator) normalizeEpisodeNumberAndHydrate(
 ) error {
 	// No media tree analysis
 	if mta == nil {
-		diff := ep - maxEp // e.g. 14 - 12 = 2
-		// Let's consider this a special episode (it might not exist on AniDB, but it's better than setting everything to "S1")
-		lf.Metadata.Episode = diff                          // e.g. 2
-		lf.Metadata.AniDBEpisode = "S" + strconv.Itoa(diff) // e.g. S2
-		lf.Metadata.Type = anime.LocalFileTypeSpecial
+		// Keep the parsed number as a main episode rather than guessing it is a special.
+		lf.Metadata.Episode = ep
+		lf.Metadata.AniDBEpisode = strconv.Itoa(ep)
+		lf.Metadata.Type = anime.LocalFileTypeMain
 		return errors.New("[hydrator] could not find media tree")
 	}
 
 	relativeEp, mediaId, ok := mta.getRelativeEpisodeNumber(ep)
 	if !ok {
-		diff := ep - maxEp // e.g. 14 - 12 = 2
-		// Do the same as above
-		lf.Metadata.Episode = diff
-		lf.Metadata.AniDBEpisode = "S" + strconv.Itoa(diff) // e.g. S2
-		lf.Metadata.Type = anime.LocalFileTypeSpecial
+		lf.Metadata.Episode = ep
+		lf.Metadata.AniDBEpisode = strconv.Itoa(ep)
+		lf.Metadata.Type = anime.LocalFileTypeMain
 		return errors.New("[hydrator] could not find relative episode number from media tree")
 	}
 

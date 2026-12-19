@@ -15,6 +15,9 @@ export function ScanProgressBar() {
 
     const [progress, setProgress] = useState(0)
     const [status, setStatus] = useState("Scanning...")
+    // LibraryWatcher already shows a progress card for autoscan at the same
+    // spot; hide this card then to avoid two overlapping cards.
+    const [autoScanning, setAutoScanning] = useState(false)
 
     React.useEffect(() => {
         if (!isScanning) {
@@ -39,6 +42,16 @@ export function ScanProgressBar() {
         },
     })
 
+    useWebsocketMessageListener<string>({
+        type: WSEvents.AUTO_SCAN_STARTED,
+        onMessage: () => setAutoScanning(true),
+    })
+
+    useWebsocketMessageListener<string>({
+        type: WSEvents.AUTO_SCAN_COMPLETED,
+        onMessage: () => setAutoScanning(false),
+    })
+
     if (!isScanning) return null
 
     return (
@@ -52,6 +65,7 @@ export function ScanProgressBar() {
             {/*        <p>{progress}% - {status}</p>*/}
             {/*    </div>*/}
             {/*</div>*/}
+            {!autoScanning && (
             <div className="z-50 fixed bottom-4 right-4" data-scan-progress-bar-card-container>
                 <PageWrapper>
                     <Card className="w-fit max-w-[400px] relative" data-scan-progress-bar-card>
@@ -63,6 +77,7 @@ export function ScanProgressBar() {
                     </Card>
                 </PageWrapper>
             </div>
+            )}
         </>
     )
 

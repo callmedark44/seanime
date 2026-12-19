@@ -3,6 +3,7 @@ package autoscanner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"seanime/internal/api/anilist"
 	"seanime/internal/api/metadata_provider"
 	"seanime/internal/database/db"
@@ -309,6 +310,14 @@ func (as *AutoScanner) hasLibraryChanged() (bool, error) {
 		}
 	}
 
+	// Files changed only in the database (e.g. unmatched by the user) must
+	// also trigger a scan so enhanced matching retries them on launch.
+	for _, lf := range existingLfs {
+		if lf.MediaId == 0 {
+			return true, nil
+		}
+	}
+
 	return false, nil
 }
 
@@ -338,7 +347,10 @@ func (as *AutoScanner) scan() {
 
 	as.logger.Trace().Msg("autoscanner: Starting scanner")
 	as.wsEventManager.SendEvent(events.AutoScanStarted, nil)
-	defer as.wsEventManager.SendEvent(events.AutoScanCompleted, nil)
+	unmatchedCount := 0
+	defer func() {
+		as.wsEventManager.SendEvent(events.AutoScanCompleted, unmatchedCount)
+	}()
 
 	settings, err := as.db.GetSettings()
 	if err != nil || settings == nil {
@@ -381,25 +393,26 @@ func (as *AutoScanner) scan() {
 
 	// Create a new scanner
 	sc := scanner.Scanner{
-		DirPath:              settings.Library.LibraryPath,
-		OtherDirPaths:        settings.Library.LibraryPaths,
-		Enhanced:             false, // Do not use enhanced mode for auto scanner.
-		PlatformRef:          as.platformRef,
-		Logger:               as.logger,
-		WSEventManager:       as.wsEventManager,
-		ExistingLocalFiles:   existingLfs,
-		SkipLockedFiles:      true, // Skip locked files by default.
-		SkipIgnoredFiles:     true,
-		ScanSummaryLogger:    scanSummaryLogger,
-		ScanLogger:           scanLogger,
-		MetadataProviderRef:  as.metadataProviderRef,
-		MatchingThreshold:    as.settings.ScannerMatchingThreshold,
-		MatchingAlgorithm:    as.settings.ScannerMatchingAlgorithm,
-		WithShelving:         true,
-		ExistingShelvedFiles: existingShelvedLfs,
-		ConfigAsString:       as.settings.ScannerConfig,
-		AnimeCollection:      as.getAnimeCollection(),
-		Incremental:          true,
+		DirPath:                    settings.Library.LibraryPath,
+		OtherDirPaths:              settings.Library.LibraryPaths,
+		Enhanced:                   true,
+		EnhanceWithOfflineDatabase: true, // Match against the full catalog without AniList per-title calls.
+		PlatformRef:                as.platformRef,
+		Logger:                     as.logger,
+		WSEventManager:             as.wsEventManager,
+		ExistingLocalFiles:         existingLfs,
+		SkipLockedFiles:            true, // Skip locked files by default.
+		SkipIgnoredFiles:           true,
+		ScanSummaryLogger:          scanSummaryLogger,
+		ScanLogger:                 scanLogger,
+		MetadataProviderRef:        as.metadataProviderRef,
+		MatchingThreshold:          as.settings.ScannerMatchingThreshold,
+		MatchingAlgorithm:          as.settings.ScannerMatchingAlgorithm,
+		WithShelving:               true,
+		ExistingShelvedFiles:       existingShelvedLfs,
+		ConfigAsString:             as.settings.ScannerConfig,
+		AnimeCollection:            as.getAnimeCollection(),
+		Incremental:                true,
 	}
 
 	allLfs, err := sc.Scan(context.Background())
@@ -446,7 +459,16 @@ func (as *AutoScanner) scan() {
 		go as.onRefreshCollection()
 	}
 
-	notifier.GlobalNotifier.Notify(notifier.AutoScanner, "Your library has been scanned.")
+	for _, lf := range allLfs {
+		if lf.MediaId == 0 && !lf.Ignored {
+			unmatchedCount++
+		}
+	}
+	if unmatchedCount > 0 {
+		notifier.GlobalNotifier.Notify(notifier.AutoScanner, fmt.Sprintf("%d file(s) could not be matched. Use \"Resolve unmatched\" in Seanime to review them.", unmatchedCount))
+	} else {
+		notifier.GlobalNotifier.Notify(notifier.AutoScanner, "Your library has been scanned.")
+	}
 
 	return
 }

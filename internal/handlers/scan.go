@@ -1,11 +1,17 @@
 package handlers
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"seanime/internal/api/anilist"
 	"seanime/internal/database/db_bridge"
+	"seanime/internal/library/anime"
 	"seanime/internal/library/autoscanner"
 	"seanime/internal/library/scanner"
 	"seanime/internal/library/summary"
+	"seanime/internal/notifier"
+	"seanime/internal/util/limiter"
 
 	"github.com/labstack/echo/v4"
 )
@@ -124,6 +130,20 @@ func (h *Handler) HandleScanLocalFiles(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
+	unmatchedCount := 0
+	for _, lf := range lfs {
+		if lf.MediaId == 0 && !lf.Ignored {
+			unmatchedCount++
+		}
+	}
+	if unmatchedCount > 0 {
+		notifier.GlobalNotifier.Notify(notifier.AutoScanner, fmt.Sprintf("%d file(s) could not be matched. Use \"Resolve unmatched\" in Seanime to review them.", unmatchedCount))
+	}
+
+	// Add media matched during the scan to the user's AniList list as Planning
+	// if they are not in it yet (e.g. sequels/spin-offs found by enhanced scanning).
+	h.addMatchedMediaToPlanning(c.Request().Context(), ac, lfs)
+
 	// Save the shelved local files
 	err = db_bridge.SaveShelvedLocalFiles(h.App.Database, sc.GetShelvedLocalFiles())
 	if err != nil {
@@ -141,4 +161,46 @@ func (h *Handler) HandleScanLocalFiles(c echo.Context) error {
 
 	return h.RespondWithData(c, lfs)
 
+}
+
+// addMatchedMediaToPlanning adds media matched during a scan to the user's AniList
+// list as Planning when they are not in it yet.
+func (h *Handler) addMatchedMediaToPlanning(ctx context.Context, collection *anilist.AnimeCollection, lfs []*anime.LocalFile) {
+	if h.App.AnilistPlatformRef == nil || h.App.AnilistPlatformRef.Get() == nil {
+		return
+	}
+	client := h.App.AnilistPlatformRef.Get().GetAnilistClient()
+	if client == nil {
+		return
+	}
+
+	missing := make(map[int]struct{})
+	for _, lf := range lfs {
+		if lf.MediaId <= 0 {
+			continue
+		}
+		if collection != nil {
+			if _, found := collection.GetListEntryFromAnimeId(lf.MediaId); found {
+				continue
+			}
+		}
+		missing[lf.MediaId] = struct{}{}
+	}
+	if len(missing) == 0 {
+		return
+	}
+
+	rateLimiter := limiter.NewAnilistLimiter()
+	status := anilist.MediaListStatusPlanning
+	scoreRaw := 0
+	progress := 0
+	for mediaId := range missing {
+		rateLimiter.Wait()
+		id := mediaId
+		if _, err := client.UpdateMediaListEntry(ctx, &id, &status, &scoreRaw, &progress, nil, nil); err != nil {
+			h.App.Logger.Warn().Err(err).Int("mediaId", id).Msg("library: failed to add media to Planning")
+			continue
+		}
+		h.App.Logger.Debug().Int("mediaId", id).Msg("library: added matched media to Planning")
+	}
 }

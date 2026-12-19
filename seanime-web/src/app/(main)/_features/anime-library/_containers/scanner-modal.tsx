@@ -27,7 +27,7 @@ export function ScannerModal() {
     const [isOpen, setOpen] = useAtom(__scanner_modalIsOpen)
     const [, setScannerIsScanning] = useAtom(__scanner_isScanningAtom)
     const [userMedia] = useAtom(__anilist_userAnimeMediaAtom)
-    const anilistDataOnly = useBoolean(true)
+    const anilistDataOnly = useBoolean(false)
     const skipLockedFiles = useBoolean(true)
     const skipIgnoredFiles = useBoolean(true)
     const enhanceWithOfflineDatabase = useBoolean(true)
@@ -38,7 +38,6 @@ export function ScannerModal() {
 
     React.useEffect(() => {
         if (!userMedia?.length) anilistDataOnly.off()
-        else anilistDataOnly.on()
     }, [userMedia])
 
     React.useEffect(() => {

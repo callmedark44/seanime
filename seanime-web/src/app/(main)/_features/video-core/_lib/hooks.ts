@@ -1,4 +1,4 @@
-import { isChromiumBased, isMobile } from "@/lib/utils/browser-detection"
+import { isChromiumBased } from "@/lib/utils/browser-detection"
 import { checkCodecSupport } from "./codec-utils"
 
 export function useIsCodecSupported() {
@@ -11,7 +11,6 @@ export function useIsCodecSupported() {
         }
 
         return checkCodecSupport(codec, {
-            isMobile: isMobile(),
             canUseMatroskaFallback: isChromiumBased(),
             canPlayType,
         })

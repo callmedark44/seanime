@@ -76,7 +76,7 @@ func (m *CompleteAnime) FetchMediaTree(rel FetchMediaTreeRelation, anilistClient
 	edges := m.GetRelations().GetEdges()
 	// Filter edges
 	edges = lo.Filter(edges, func(_edge *CompleteAnime_Relations_Edges, _ int) bool {
-		return (*_edge.RelationType == MediaRelationSequel || *_edge.RelationType == MediaRelationPrequel) &&
+		return (*_edge.RelationType == MediaRelationSequel || *_edge.RelationType == MediaRelationPrequel || *_edge.RelationType == MediaRelationSideStory) &&
 			*_edge.GetNode().Status != MediaStatusNotYetReleased &&
 			_edge.IsBroadRelationFormat() && !tree.Has(_edge.GetNode().ID)
 	})

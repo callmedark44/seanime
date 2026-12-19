@@ -166,6 +166,34 @@ func TestFileHydrator_HydrateMetadata(t *testing.T) {
 
 }
 
+func TestFileHydrator_UnknownEpisodeStaysMain(t *testing.T) {
+	wrapper := newScannerFixtureWrapper(t)
+	animeCollection, err := wrapper.Platform.GetAnimeCollectionWithRelations(t.Context())
+	require.NoError(t, err)
+	require.NotNil(t, animeCollection)
+
+	mc := NewMediaContainer(&MediaContainerOptions{
+		AllMedia: NormalizedMediaFromAnilistComplete(animeCollection.GetAllAnime()),
+	})
+
+	lf := anime.NewLocalFile("E:/Anime/Chitose/Extra.mkv", "E:/Anime")
+	lf.MediaId = 131586
+
+	fh := &FileHydrator{
+		LocalFiles:          []*anime.LocalFile{lf},
+		AllMedia:            mc.NormalizedMedia,
+		CompleteAnimeCache:  wrapper.CompleteAnimeCache,
+		PlatformRef:         util.NewRef[platform.Platform](wrapper.Platform),
+		MetadataProviderRef: util.NewRef(wrapper.MetadataProvider),
+		AnilistRateLimiter:  wrapper.AnilistRateLimiter,
+		Logger:              wrapper.Logger,
+	}
+	fh.HydrateMetadata()
+
+	assert.Equal(t, anime.LocalFileTypeMain, lf.GetType())
+	assert.Equal(t, 0, lf.Metadata.Episode)
+}
+
 func TestFileHydrator_applyHydrationRule(t *testing.T) {
 	logger := util.NewLogger()
 	scanSummaryLogger := summary.NewScanSummaryLogger()

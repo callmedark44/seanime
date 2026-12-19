@@ -1,5 +1,6 @@
 import { API_ENDPOINTS } from "@/api/generated/endpoints"
 import { __scanner_modalIsOpen } from "@/app/(main)/_features/anime-library/_containers/scanner-modal"
+import { __unmatchedFileManagerIsOpen } from "@/app/(main)/_features/anime-library/_containers/unmatched-file-manager"
 
 import { useWebsocketMessageListener } from "@/app/(main)/_hooks/handle-websockets"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
@@ -36,6 +37,7 @@ export function LibraryWatcher(props: LibraryWatcherProps) {
     const [progress, setProgress] = useState(0)
 
     const setScannerModalOpen = useSetAtom(__scanner_modalIsOpen)
+    const setUnmatchedFileManagerOpen = useSetAtom(__unmatchedFileManagerIsOpen)
 
     useWebsocketMessageListener<string>({
         type: WSEvents.LIBRARY_WATCHER_FILE_ADDED,
@@ -85,11 +87,21 @@ export function LibraryWatcher(props: LibraryWatcherProps) {
         },
     })
     // Auto scan event completed
-    useWebsocketMessageListener<string>({
+    useWebsocketMessageListener<number | undefined>({
         type: WSEvents.AUTO_SCAN_COMPLETED,
-        onMessage: _ => {
+        onMessage: unmatchedCount => {
             autoScanning.off()
-            toast.success("Library scanned")
+            if (unmatchedCount && unmatchedCount > 0) {
+                toast.warning(`Library scanned — ${unmatchedCount} file${unmatchedCount === 1 ? "" : "s"} could not be matched`, {
+                    duration: 10000,
+                    action: {
+                        label: "Resolve",
+                        onClick: () => setUnmatchedFileManagerOpen(true),
+                    },
+                })
+            } else {
+                toast.success("Library scanned")
+            }
             qc.invalidateQueries({ queryKey: [API_ENDPOINTS.ANIME_COLLECTION.GetLibraryCollection.key] })
             qc.invalidateQueries({ queryKey: [API_ENDPOINTS.ANIME_ENTRIES.GetAnimeEntry.key] })
             qc.invalidateQueries({ queryKey: [API_ENDPOINTS.ANIME_ENTRIES.GetMissingEpisodes.key] })

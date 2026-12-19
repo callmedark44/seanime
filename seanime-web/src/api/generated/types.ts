@@ -1497,6 +1497,26 @@ export type Anime_Entry = {
     currentEpisodeCount: number
     _isNakamaEntry: boolean
     nakamaLibraryData?: Anime_NakamaEntryLibraryData
+    watchOrder?: Anime_WatchOrderData
+}
+
+export type Anime_WatchOrderData = {
+    id: string
+    episodes?: Array<Anime_WatchOrderEpisode>
+}
+
+export type Anime_WatchOrderEpisode = {
+    mediaId: number
+    episodeNumber: number
+    progressNumber: number
+    title: string
+    mediaTitle: string
+    mediaYear?: number
+    path: string
+    coverImage: string
+    bannerImage: string
+    episodeImage?: string
+    episodeSummary?: string
 }
 
 /**

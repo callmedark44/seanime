@@ -281,21 +281,30 @@ func (c *Cacher) SetPerm(bucket PermanentBucket, key string, value interface{}) 
 
 // GetPerm retrieves the value for the given key from the permanent bucket (ignores expiration).
 func (c *Cacher) GetPerm(bucket PermanentBucket, key string, out interface{}) (bool, error) {
+	found, _, err := c.GetPermWithUpdatedAt(bucket, key, out)
+	return found, err
+}
+
+// GetPermWithUpdatedAt retrieves the value and when it was last written.
+func (c *Cacher) GetPermWithUpdatedAt(bucket PermanentBucket, key string, out interface{}) (found bool, updatedAt time.Time, err error) {
 	store, err := c.getStore(bucket.name)
 	if err != nil {
-		return false, err
+		return false, time.Time{}, err
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	item, ok := store.data[key]
 	if !ok {
-		return false, nil
+		return false, time.Time{}, nil
 	}
 	data, err := json.Marshal(item.Value)
 	if err != nil {
-		return false, err
+		return false, time.Time{}, err
 	}
-	return true, json.Unmarshal(data, out)
+	if item.UpdatedAt != nil {
+		updatedAt = *item.UpdatedAt
+	}
+	return true, updatedAt, json.Unmarshal(data, out)
 }
 
 // DeletePerm deletes the value for the given key from the permanent bucket.

@@ -5,9 +5,10 @@ import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { useHandleStartDebridStream } from "@/app/(main)/entry/_containers/debrid-stream/_lib/handle-debrid-stream"
 import { useHandleStartTorrentStream } from "@/app/(main)/entry/_containers/torrent-stream/_lib/handle-torrent-stream"
 import { useHandlePlayMedia } from "@/app/(main)/entry/_lib/handle-play-media"
+import { customOrderEnabledIdsAtom, isCustomOrderEnabled, watchOrderEpisodeToEpisode } from "@/app/(main)/entry/_lib/watch-order"
 import { logger } from "@/lib/helpers/debug"
 import { atom } from "jotai"
-import { useAtom } from "jotai/react"
+import { useAtom, useAtomValue } from "jotai/react"
 import { atomWithStorage } from "jotai/utils"
 import React, { useState } from "react"
 import { toast } from "sonner"
@@ -346,7 +347,7 @@ export function useAutoplay() {
                     if (episode?.localFile?.path) {
                         playMediaFile({
                             path: episode.localFile.path,
-                            mediaId: playbackState.mediaId,
+                            mediaId: episode.baseAnime?.id ?? playbackState.mediaId,
                             episode: episode,
                         })
                         toast.info("Playing next episode")
@@ -403,11 +404,19 @@ export function useAutoplay() {
 // get next episode from anime entry
 export function useNextEpisodeResolver(mediaId: number, currentEpisodeNumber: number) {
     const { data: animeEntry } = useGetAnimeEntry(!!mediaId ? mediaId : null)
+    const customOrderEnabledIds = useAtomValue(customOrderEnabledIdsAtom)
 
     return React.useMemo(() => {
         if (!animeEntry?.episodes) return null
 
+        if (isCustomOrderEnabled(customOrderEnabledIds, animeEntry.watchOrder?.id) && animeEntry.watchOrder?.episodes?.length) {
+            const ordered = animeEntry.watchOrder.episodes
+            const idx = ordered.findIndex(ep => ep.mediaId === animeEntry.mediaId && ep.progressNumber === currentEpisodeNumber)
+            const next = idx >= 0 ? ordered[idx + 1] : undefined
+            return next ? watchOrderEpisodeToEpisode(next, animeEntry) : null
+        }
+
         const mainEpisodes = animeEntry.episodes.filter(ep => ep.type === "main")
         return mainEpisodes.find(ep => ep.progressNumber === currentEpisodeNumber + 1) || null
-    }, [animeEntry?.episodes, currentEpisodeNumber])
+    }, [animeEntry, currentEpisodeNumber, customOrderEnabledIds])
 }

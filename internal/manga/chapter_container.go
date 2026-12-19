@@ -70,6 +70,7 @@ type GetMangaChapterContainerOptions struct {
 	MediaId            int
 	Titles             []*string
 	Year               int
+	ExpectedChapters   int // AniList chapter total; when set and higher than the cached latest, the cache is treated as stale
 	skipCache          bool
 	beforeProviderCall func() error
 }
@@ -145,6 +146,10 @@ func (r *Repository) GetMangaChapterContainer(opts *GetMangaChapterContainerOpti
 	foundInCache := false
 	if !opts.skipCache {
 		foundInCache, _ = r.fileCacher.Get(containerBucket, chapterContainerKey, &container)
+	}
+	if foundInCache && opts.ExpectedChapters > 0 && getLatestMangaChapterNumber(container.Chapters) < opts.ExpectedChapters {
+		r.logger.Info().Str("bucket", containerBucket.Name()).Int("cachedLatest", getLatestMangaChapterNumber(container.Chapters)).Int("expected", opts.ExpectedChapters).Msg("manga: Chapter Container Cache STALE, refetching")
+		foundInCache = false
 	}
 	if foundInCache {
 		r.logger.Info().Str("bucket", containerBucket.Name()).Msg("manga: Chapter Container Cache HIT")

@@ -1,13 +1,11 @@
 export function checkCodecSupport(
     codec: string,
     options: {
-        isMobile: boolean
         canUseMatroskaFallback: boolean
         canPlayType: (codec: string) => "probably" | "maybe" | ""
     },
 ): boolean {
     if (!codec) return false
-    if (options.isMobile) return false
 
     const isMatroska = codec.startsWith("video/x-matroska") || codec.startsWith("video/matroska")
     if (options.canPlayType(codec) === "probably") {

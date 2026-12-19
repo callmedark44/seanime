@@ -98,6 +98,9 @@ const (
 	scoreYearCloseMatch = 2.0   // years within 1 year
 	scoreYearMismatch   = -10.0 // years differ by more than 1
 
+	// episode capacity
+	scoreEpisodeOutOfRange = -8.0 // file's episode number exceeds the media's known episode count
+
 	// threashold
 	thresholdMatch             = 6.0  // minimum score to consider a match
 	thresholdTokenHigh         = 0.9  // 90% token overlap
@@ -282,7 +285,17 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 		primaryTitlesMap[lf.ParsedData.Title] = struct{}{}
 	}
 	if ft := lf.GetFolderTitle(); len(ft) > 0 && ft != lf.ParsedData.Title {
-		primaryTitlesMap[ft] = struct{}{}
+		// A generic series folder must not outcompete the file's own, more
+		// specific title (e.g. "Toradora! SOS!" inside a "Toradora!" folder).
+		parsedSignificant := 0
+		if len(lf.ParsedData.Title) > 0 {
+			parsedSignificant = len(GetSignificantTokens(NormalizeTitle(lf.ParsedData.Title).Tokens))
+		}
+		if parsedSignificant > len(GetSignificantTokens(NormalizeTitle(ft).Tokens)) {
+			extraTitlesMap[ft] = struct{}{}
+		} else {
+			primaryTitlesMap[ft] = struct{}{}
+		}
 	}
 	for _, ft := range lf.GetAllFolderTitles() {
 		if _, ok := primaryTitlesMap[ft]; !ok {
@@ -314,6 +327,7 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 	fileSeason := getFileSeason(lf)
 	filePart := getFilePart(lf)
 	fileYear := getFileYear(lf)
+	fileEpisode := getFileEpisode(lf)
 	fileFormatType := getFileFormatType(lf)
 
 	// Also try to extract from title variations
@@ -341,6 +355,7 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 
 	bestScore := 0.0
 	bestSeasonPartScore := math.Inf(-1)
+	bestSpecificity := 0
 	var bestMedia *anime.NormalizedMedia
 
 	// We filter candidates using token index
@@ -467,6 +482,11 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 		formatScore := calculateFormatScore(fileFormatType, media)
 		currentScore += formatScore
 
+		// 6. Episode capacity: a file numbered beyond the media's known episode
+		// count cannot belong to it (e.g. 22.mkv under a 13-episode Part 1).
+		episodeScore := calculateEpisodeScore(fileEpisode, fileSeason, filePart, fileFormatType, media)
+		currentScore += episodeScore
+
 		if m.Debug {
 			m.Logger.Debug().
 				Str("filename", lf.Name).
@@ -478,6 +498,7 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 				Float64("seasonPartScore", seasonPartScore).
 				Float64("yearScore", yearScore).
 				Float64("formatScore", formatScore).
+				Float64("episodeScore", episodeScore).
 				Int("season", mediaSeason).
 				Int("part", mediaPart).
 				Interface("titles", normalizedMediaTitles).
@@ -508,6 +529,10 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 		if currentScore == bestScore && bestMedia != nil {
 			if seasonPartScore != bestSeasonPartScore {
 				better = seasonPartScore > bestSeasonPartScore
+			} else if specificity := titleSpecificity(normalizedVariations, normalizedMediaTitles); specificity != bestSpecificity {
+				// Prefer the entry whose titles share more of the file's tokens,
+				// e.g. "Toradora! SOS! 01" over the parent "Toradora!" series.
+				better = specificity > bestSpecificity
 			} else {
 				better = media.ID < bestMedia.ID
 			}
@@ -515,6 +540,7 @@ func (m *Matcher) matchLocalFile(lf *anime.LocalFile) {
 		if better {
 			bestScore = currentScore
 			bestSeasonPartScore = seasonPartScore
+			bestSpecificity = titleSpecificity(normalizedVariations, normalizedMediaTitles)
 			bestMedia = media
 		}
 	}
@@ -675,6 +701,32 @@ func getFileYear(lf *anime.LocalFile) int {
 	return -1
 }
 
+func getFileEpisode(lf *anime.LocalFile) int {
+	if lf.ParsedData.Episode != "" {
+		if val, ok := util.StringToInt(lf.ParsedData.Episode); ok {
+			return val
+		}
+	}
+	return -1
+}
+
+// calculateEpisodeScore penalizes media whose known episode count cannot
+// contain the file's episode number. Only bare files are judged: explicit
+// season/part or special numbering is often absolute across cours, and the
+// hydrator normalizes those relative numbers later.
+func calculateEpisodeScore(fileEpisode, fileSeason, filePart int, fileFormat fileFormatType, media *anime.NormalizedMedia) float64 {
+	if fileEpisode <= 0 || fileSeason > 0 || filePart > 0 || fileFormat != fileFormatUnknown {
+		return 0
+	}
+	if media.Episodes == nil || *media.Episodes <= 0 {
+		return 0
+	}
+	if fileEpisode > *media.Episodes {
+		return scoreEpisodeOutOfRange
+	}
+	return 0
+}
+
 // calculateFormatScore returns a score adjustment based on whether the file's detected format type
 // matches the media's format.
 // i.e. differentiate main series from specials when the file clearly indicates it's a special.
@@ -830,8 +882,31 @@ func calculateTitleScore(
 	return bestScore
 }
 
-func compareTitles(file, media *NormalizedTitle, sd *EfficientDice) float64 {
-	// Exact match
+// titleSpecificity returns the highest number of significant tokens shared
+// between a file title variation and a media title. Used to break score ties
+// in favor of the most specific entry.
+func titleSpecificity(fileVariations, mediaTitles []*NormalizedTitle) int {
+	best := 0
+	for _, fv := range fileVariations {
+		for _, mt := range mediaTitles {
+			shared := 0
+			for _, ft := range GetSignificantTokens(fv.Tokens) {
+				for _, mtt := range GetSignificantTokens(mt.Tokens) {
+					if ft == mtt {
+						shared++
+						break
+					}
+				}
+			}
+			if shared > best {
+				best = shared
+			}
+		}
+	}
+	return best
+}
+
+func compareTitles(file, media *NormalizedTitle, sd *EfficientDice) float64 { // Exact match
 	if strings.EqualFold(file.Original, media.Original) {
 		score := scoreTitleExact
 		// if both titles match but they are short, penalize

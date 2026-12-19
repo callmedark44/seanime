@@ -12,6 +12,28 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestResolveBranchEpisodeCount(t *testing.T) {
+	eleven := 11
+	one := 1
+	four := 4
+	tests := []struct {
+		name     string
+		metadata int
+		rel      *anilist.CompleteAnime
+		expected int
+	}{
+		{"metadata lags behind anilist total", 8, &anilist.CompleteAnime{Episodes: &eleven}, 11},
+		{"uses metadata when anilist has no count", 5, &anilist.CompleteAnime{}, 5},
+		{"split movie uses anilist count", 1, &anilist.CompleteAnime{Episodes: &four}, 4},
+		{"keeps metadata when already larger", 5, &anilist.CompleteAnime{Episodes: &one}, 5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, resolveBranchEpisodeCount(tt.metadata, tt.rel))
+		})
+	}
+}
+
 func TestMediaTreeAnalysis(t *testing.T) {
 	wrapper := newScannerLiveWrapper(t)
 	anilistClient := wrapper.AnilistClient

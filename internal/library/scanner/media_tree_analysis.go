@@ -71,12 +71,7 @@ func NewMediaTreeAnalysis(opts *MediaTreeAnalysisOptions) (*MediaTreeAnalysis, e
 				return nil, errors.New("no first episode")
 			}
 
-			mainEpisodeCount := animeMetadata.GetMainEpisodeCount()
-			// discrepancy check: if anidb has 1 main episode but anilist has more than 1 (e.g. movie split into parts)
-			// use the anilist episode count
-			if mainEpisodeCount == 1 && rel.GetCurrentEpisodeCount() > mainEpisodeCount {
-				mainEpisodeCount = rel.GetCurrentEpisodeCount()
-			}
+			mainEpisodeCount := resolveBranchEpisodeCount(animeMetadata.GetMainEpisodeCount(), rel)
 
 			// discrepancy: "seasonNumber":1,"episodeNumber":12,"absoluteEpisodeNumber":13,
 			// this happens when the media has a separate entry but is technically the same season
@@ -119,6 +114,18 @@ func NewMediaTreeAnalysis(opts *MediaTreeAnalysisOptions) (*MediaTreeAnalysis, e
 
 	return &MediaTreeAnalysis{branches: branches}, nil
 
+}
+
+// resolveBranchEpisodeCount prefers the larger AniList count when AniDB metadata
+// lags behind (e.g. a releasing cour whose later episodes are already on disk).
+func resolveBranchEpisodeCount(metadataCount int, rel *anilist.CompleteAnime) int {
+	if metadataCount == 1 && rel.GetCurrentEpisodeCount() > metadataCount {
+		metadataCount = rel.GetCurrentEpisodeCount()
+	}
+	if total := rel.GetTotalEpisodeCount(); total > metadataCount {
+		metadataCount = total
+	}
+	return metadataCount
 }
 
 // getRelativeEpisodeNumber uses the MediaTreeAnalysis to get the relative episode number for an absolute episode number

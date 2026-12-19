@@ -117,7 +117,7 @@ func (pm *PlaybackManager) handleTrackingStarted(status *mediaplayer.PlaybackSta
 
 	// append next episode to media player if no playlist is active
 	if !pm.isPlaylistActive.Load() && pm.settings.AutoPlayNextEpisode {
-		if nextEpisode, ok := currentLocalFileWrapperEntry.FindNextEpisode(currentLocalFile); ok {
+		if nextEpisode, ok := pm.findNextEpisodeLF(currentLocalFileWrapperEntry, currentLocalFile); ok {
 			pm.Logger.Debug().Msg("playback manager: Appending next episode file path to media player")
 			_ = pm.MediaPlayerRepository.Append(nextEpisode.Path)
 		}
@@ -180,7 +180,7 @@ func (pm *PlaybackManager) handleTrackingStopped(reason string) {
 
 	// Find the next episode and set it to [PlaybackManager.nextEpisodeLocalFile]
 	if pm.currentMediaListEntry.IsPresent() && pm.currentLocalFile.IsPresent() && pm.currentLocalFileWrapperEntry.IsPresent() {
-		lf, ok := pm.currentLocalFileWrapperEntry.MustGet().FindNextEpisode(pm.currentLocalFile.MustGet())
+		lf, ok := pm.findNextEpisodeLF(pm.currentLocalFileWrapperEntry.MustGet(), pm.currentLocalFile.MustGet())
 		if ok {
 			pm.nextEpisodeLocalFile = mo.Some(lf)
 		} else {
@@ -454,7 +454,7 @@ func (pm *PlaybackManager) getLocalFilePlaybackState(status *mediaplayer.Playbac
 	}
 
 	// Find the following episode
-	_, canPlayNext := currentLocalFileWrapperEntry.FindNextEpisode(currentLocalFile)
+	_, canPlayNext := pm.findNextEpisodeLF(currentLocalFileWrapperEntry, currentLocalFile)
 
 	return PlaybackState{
 		EpisodeNumber:        currentLocalFileWrapperEntry.GetProgressNumber(currentLocalFile),

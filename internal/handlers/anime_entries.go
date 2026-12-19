@@ -124,7 +124,161 @@ func (h *Handler) HandleGetAnimeEntry(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
+	if !entry.IsNakamaEntry {
+		if wo := h.buildWatchOrder(c, entry, lfs); wo != nil {
+			entry.WatchOrder = wo
+		}
+	}
+
 	return h.RespondWithData(c, entry)
+}
+
+// buildWatchOrder resolves a watch-order.txt near the entry's files, if present.
+// The file defines a custom order spanning all media in its directory subtree.
+func (h *Handler) buildWatchOrder(c echo.Context, entry *anime.Entry, lfs []*anime.LocalFile) *anime.WatchOrderData {
+	dirs := make([]string, 0)
+	seenDir := make(map[string]bool)
+	for _, lf := range entry.LocalFiles {
+		dir := filepath.Dir(lf.GetPath())
+		if !seenDir[dir] {
+			seenDir[dir] = true
+			dirs = append(dirs, dir)
+		}
+	}
+	rootDir, lines, ok := anime.FindWatchOrderFile(dirs)
+	if !ok {
+		return nil
+	}
+
+	// Entry building mutates local file pointers (media-tree hooks rewrite
+	// media ids/metadata), so reload pristine files and snapshot the pool.
+	if freshLfs, _, err := db_bridge.GetLocalFiles(h.App.Database); err == nil && len(freshLfs) > 0 {
+		lfs = freshLfs
+	}
+	pool := anime.WatchOrderPoolFiles(lfs, rootDir)
+	if len(pool) == 0 {
+		return nil
+	}
+	poolCopies := make([]*anime.LocalFile, 0, len(pool))
+	for _, lf := range pool {
+		cp := *lf
+		if lf.Metadata != nil {
+			md := *lf.Metadata
+			cp.Metadata = &md
+		}
+		poolCopies = append(poolCopies, &cp)
+	}
+	pool = poolCopies
+
+	// Collect AniList episode titles + media images per media id in the pool.
+	type mediaInfo struct {
+		titlesByPath    map[string][]string
+		imagesByPath    map[string]string
+		summariesByPath map[string]string
+		mediaTitle      string
+		mediaYear       int
+		coverImage      string
+		bannerImage     string
+	}
+	infos := make(map[int]*mediaInfo)
+	addInfo := func(e *anime.Entry) {
+		if e == nil || e.MediaId == 0 {
+			return
+		}
+		info := &mediaInfo{titlesByPath: make(map[string][]string)}
+		if e.Media != nil {
+			info.mediaTitle = e.Media.GetPreferredTitle()
+			if sd := e.Media.GetStartDate(); sd != nil && sd.GetYear() != nil {
+				info.mediaYear = *sd.GetYear()
+			}
+			if ci := e.Media.GetCoverImage(); ci != nil && ci.GetExtraLarge() != nil {
+				info.coverImage = *ci.GetExtraLarge()
+			}
+			if bi := e.Media.GetBannerImage(); bi != nil {
+				info.bannerImage = *bi
+			}
+		}
+		info.titlesByPath = anime.CandidateTitlesFromEntry(e)
+		info.imagesByPath = make(map[string]string)
+		info.summariesByPath = make(map[string]string)
+		for _, ep := range e.Episodes {
+			if ep.LocalFile == nil || ep.EpisodeMetadata == nil {
+				continue
+			}
+			if ep.EpisodeMetadata.Image != "" {
+				info.imagesByPath[ep.LocalFile.GetPath()] = ep.EpisodeMetadata.Image
+			}
+			if ep.EpisodeMetadata.Summary != "" {
+				info.summariesByPath[ep.LocalFile.GetPath()] = ep.EpisodeMetadata.Summary
+			} else if ep.EpisodeMetadata.Overview != "" {
+				info.summariesByPath[ep.LocalFile.GetPath()] = ep.EpisodeMetadata.Overview
+			}
+		}
+		infos[e.MediaId] = info
+	}
+	addInfo(entry)
+
+	mediaIDs := make(map[int]bool)
+	for _, lf := range pool {
+		mediaIDs[lf.MediaId] = true
+	}
+	for mId := range mediaIDs {
+		if mId == entry.MediaId {
+			continue
+		}
+		if other, err := h.getAnimeEntry(c, lfs, mId); err == nil {
+			addInfo(other)
+		}
+	}
+
+	// Progress numbers need the per-media wrapper (episode 0 handling).
+	wrappers := make(map[int]*anime.LocalFileWrapperEntry)
+	for mId := range mediaIDs {
+		entryWrapper := anime.NewLocalFileWrapper(pool).GetLocalEntries()
+		for _, we := range entryWrapper {
+			if we.MediaId == mId {
+				wrappers[mId] = we
+			}
+		}
+	}
+
+	candidates := make([]*anime.WatchOrderCandidate, 0, len(pool))
+	for _, lf := range pool {
+		candidate := &anime.WatchOrderCandidate{LocalFile: lf}
+		if info, ok := infos[lf.MediaId]; ok {
+			candidate.Titles = info.titlesByPath[lf.GetPath()]
+			candidate.MediaTitle = info.mediaTitle
+			candidate.MediaYear = info.mediaYear
+			candidate.CoverImage = info.coverImage
+			candidate.BannerImage = info.bannerImage
+			candidate.EpisodeImage = info.imagesByPath[lf.GetPath()]
+			candidate.EpisodeSummary = info.summariesByPath[lf.GetPath()]
+		}
+		candidates = append(candidates, candidate)
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].LocalFile.MediaId != candidates[j].LocalFile.MediaId {
+			return candidates[i].LocalFile.MediaId < candidates[j].LocalFile.MediaId
+		}
+		return candidates[i].LocalFile.GetEpisodeNumber() < candidates[j].LocalFile.GetEpisodeNumber()
+	})
+
+	episodes := anime.ResolveWatchOrder(lines, candidates)
+	for _, ep := range episodes {
+		if we, ok := wrappers[ep.MediaId]; ok {
+			for _, lf := range pool {
+				if lf.GetPath() == ep.Path {
+					ep.ProgressNumber = we.GetProgressNumber(lf)
+					break
+				}
+			}
+		}
+	}
+
+	return &anime.WatchOrderData{
+		Id:       rootDir,
+		Episodes: episodes,
+	}
 }
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -334,6 +488,15 @@ func (h *Handler) HandleFetchAnimeEntrySuggestions(c echo.Context) error {
 //	@desc The response is not used in the frontend. The client should just refetch the entire library collection.
 //	@route /api/v1/library/anime-entry/manual-match [POST]
 //	@returns []anime.LocalFile
+//
+// normalizeManualMatchEpisodes renumbers a manually matched batch whose parsed
+// episode numbers overflow the entry's episode count (absolute numbering from a
+// previous season) by shifting the whole block down so it starts at 1. Blocks
+// already within the count are left untouched.
+func normalizeManualMatchEpisodes(lfs []*anime.LocalFile, total int) {
+	anime.NormalizeEpisodeBlock(lfs, total)
+}
+
 func (h *Handler) HandleAnimeEntryManualMatch(c echo.Context) error {
 
 	type body struct {
@@ -473,6 +636,12 @@ func (h *Handler) HandleAnimeEntryManualMatch(c echo.Context) error {
 
 	fh.HydrateMetadata()
 
+	// Batch renumber: filenames may use absolute numbering from a previous season
+	// (e.g. 20-26 for a 7-episode entry). If the matched block overflows the
+	// entry's episode count and shifting it down by (min-1) fits within the
+	// count, renumber relative to this entry. Numbers within the count are
+	// untouched, so a lone ep 8 of 12 stays ep 8.
+	normalizeManualMatchEpisodes(selectedLfs, media.GetCurrentEpisodeCount())
 	// Hydrate the summary logger before merging files
 	fh.ScanSummaryLogger.HydrateData(selectedLfs, normalizedMedia, animeCollectionWithRelations)
 

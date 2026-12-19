@@ -448,6 +448,7 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 	v1Manga.GET("/anilist/collection/raw/tags", h.HandleGetRawAnilistMangaCollectionTags)
 	v1Manga.POST("/anilist/list", h.HandleAnilistListManga)
 	v1Manga.GET("/collection", h.HandleGetMangaCollection)
+	v1Manga.GET("/upcoming-chapters", h.HandleGetUpcomingMangaChapters)
 	v1Manga.GET("/preferences", h.HandleGetMangaPreferences)
 	v1Manga.POST("/preferences/import", h.HandleImportMangaPreferences)
 	v1Manga.PATCH("/preferences/:mediaId", h.HandlePatchMangaPreference)

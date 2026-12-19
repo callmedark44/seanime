@@ -32,6 +32,7 @@ type (
 
 		IsNakamaEntry     bool                    `json:"_isNakamaEntry"`
 		NakamaLibraryData *NakamaEntryLibraryData `json:"nakamaLibraryData,omitempty"`
+		WatchOrder        *WatchOrderData         `json:"watchOrder,omitempty"`
 	}
 
 	// EntryListData holds the details of the AniList entry.

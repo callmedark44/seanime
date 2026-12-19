@@ -3,7 +3,6 @@ import { checkCodecSupport } from "./codec-utils"
 
 describe("checkCodecSupport", () => {
     const defaultOptions = {
-        isMobile: false,
         canUseMatroskaFallback: false,
         canPlayType: () => "" as const,
     }
@@ -12,8 +11,11 @@ describe("checkCodecSupport", () => {
         expect(checkCodecSupport("", defaultOptions)).toBe(false)
     })
 
-    it("returns false in mobile environment", () => {
-        expect(checkCodecSupport("video/mp4", { ...defaultOptions, isMobile: true })).toBe(false)
+    // Regression (#1019): mobile browsers were blanket-rejected before any
+    // capability check; a directly playable MP4 must now be allowed.
+    it("allows a directly playable MP4", () => {
+        const canPlayType = () => "probably" as const
+        expect(checkCodecSupport("video/mp4", { ...defaultOptions, canPlayType })).toBe(true)
     })
 
     it("uses direct Matroska support when reported", () => {

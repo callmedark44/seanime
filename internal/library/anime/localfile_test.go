@@ -18,6 +18,20 @@ func TestNewLocalFileParsedData_EpisodeRange(t *testing.T) {
 	assert.Equal(t, []string{"01", "13"}, data.EpisodeRange)
 }
 
+func TestNewLocalFile_SingleDigitEpisode(t *testing.T) {
+	lf := anime.NewLocalFile("/mnt/Anime/Chitose/1.mkv", "/mnt/Anime")
+	assert.Equal(t, "1", lf.ParsedData.Episode)
+	assert.Empty(t, lf.ParsedData.Title)
+
+	lf = anime.NewLocalFile("/mnt/Anime/Chitose/9.mkv", "/mnt/Anime")
+	assert.Equal(t, "9", lf.ParsedData.Episode)
+	assert.Empty(t, lf.ParsedData.Title)
+
+	lf = anime.NewLocalFile("/mnt/Anime/Chitose/10.mkv", "/mnt/Anime")
+	assert.Equal(t, "10", lf.ParsedData.Episode)
+	assert.Empty(t, lf.ParsedData.Title)
+}
+
 func TestNewLocalFile(t *testing.T) {
 
 	tests := []struct {

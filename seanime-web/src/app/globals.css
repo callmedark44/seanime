@@ -175,14 +175,12 @@ html {
     scrollbar-gutter: stable;
 }
 
-/* Hide scrollbars globally (including the window scrollbar).*/
-html, body, #root {
+/* Hide scrollbars globally (including the window scrollbar and nested scroll containers).*/
+* {
     scrollbar-width: none;
 }
 
-html::-webkit-scrollbar,
-body::-webkit-scrollbar,
-#root::-webkit-scrollbar {
+*::-webkit-scrollbar {
     display: none;
 }
 

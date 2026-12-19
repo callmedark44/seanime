@@ -71,12 +71,22 @@ func TestAutoScannerHasLibraryChanged(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, changed)
 
-	_, err = db_bridge.InsertLocalFiles(h.database, []*anime.LocalFile{anime.NewLocalFile(filePath, dir)})
+	matchedFile := anime.NewLocalFile(filePath, dir)
+	matchedFile.MediaId = 1
+	_, err = db_bridge.InsertLocalFiles(h.database, []*anime.LocalFile{matchedFile})
 	require.NoError(t, err)
 
 	changed, err = h.autoScanner.hasLibraryChanged()
 	require.NoError(t, err)
 	require.False(t, changed)
+
+	matchedFile.MediaId = 0
+	_, err = db_bridge.InsertLocalFiles(h.database, []*anime.LocalFile{matchedFile})
+	require.NoError(t, err)
+
+	changed, err = h.autoScanner.hasLibraryChanged()
+	require.NoError(t, err)
+	require.True(t, changed)
 
 	require.NoError(t, os.Remove(filePath))
 

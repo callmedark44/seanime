@@ -172,10 +172,16 @@ func NewMediaFetcher(ctx context.Context, opts *MediaFetcherOptions) (ret *Media
 	// If enhancing (legacy) is on, scan media from local files and get their relations
 	if opts.Enhanced && !opts.EnhanceWithOfflineDatabase {
 
+		// Only search for files that still need a match. Already matched files would
+		// repeat the same AniList/MAL requests on every scan and hit the rate limit.
+		unmatchedFiles := lo.Filter(opts.LocalFiles, func(lf *anime.LocalFile, _ int) bool {
+			return lf.MediaId == 0
+		})
+
 		_, ok := FetchMediaFromLocalFiles(
 			ctx,
 			opts.PlatformRef.Get(),
-			opts.LocalFiles,
+			unmatchedFiles,
 			opts.CompleteAnimeCache, // CompleteAnimeCache will be populated on success
 			opts.MetadataProviderRef.Get(),
 			opts.AnilistRateLimiter,
@@ -200,7 +206,9 @@ func NewMediaFetcher(ctx context.Context, opts *MediaFetcherOptions) (ret *Media
 	// +-------------------------+
 	// When enhanced mode is on, fetch anime-offline-database to provide more matching candidates
 
-	if opts.Enhanced && opts.EnhanceWithOfflineDatabase {
+	if opts.Enhanced && opts.EnhanceWithOfflineDatabase && (len(opts.LocalFiles) == 0 || lo.SomeBy(opts.LocalFiles, func(lf *anime.LocalFile) bool { return lf.MediaId == 0 })) {
+		// Skip the download when every file is already matched; the matcher skips those files anyway.
+		// An empty LocalFiles means the caller wants the catalog (e.g. manual matching), so fetch it.
 		if mf.ScanLogger != nil {
 			mf.ScanLogger.LogMediaFetcher(zerolog.DebugLevel).
 				Msg("Fetching anime-offline-database for enhanced matching")
@@ -383,29 +391,34 @@ func FetchMediaFromLocalFiles(
 	// |       Animap        |
 	// +---------------------+
 
-	// Get Animap mappings for each MAL ID and store them in `metadataProvider`
-	// This step is necessary because MAL doesn't provide AniList IDs and some MAL media don't exist on AniList
-	lop.ForEach(malIds, func(id int, index int) {
+	// Get Animap mappings for each MAL ID and resolve their AniList IDs.
+	// This step is necessary because MAL doesn't provide AniList IDs and some MAL media don't exist on AniList.
+	// Only the MAL IDs found in this scan are resolved; ranging the whole cache would fetch the entire
+	// metadata cache (up to its size limit) and burn the AniList rate limit.
+	anilistIds := make([]int, 0, len(malIds))
+	for _, id := range malIds {
 		rateLimiter2.Wait()
-		//_, _ = metadataProvider.GetAnimeMetadata(metadata.MalPlatform, id)
-		_, _ = metadataProvider.GetCache().GetOrSet(metadata_provider.GetAnimeMetadataCacheKey(metadata.MalPlatform, id), func() (*metadata.AnimeMetadata, error) {
-			res, err := metadataProvider.GetAnimeMetadata(metadata.MalPlatform, id)
-			return res, err
+		value, err := metadataProvider.GetCache().GetOrSet(metadata_provider.GetAnimeMetadataCacheKey(metadata.MalPlatform, id), func() (*metadata.AnimeMetadata, error) {
+			return metadataProvider.GetAnimeMetadata(metadata.MalPlatform, id)
 		})
-	})
+		if err == nil && value != nil {
+			if anilistID := value.GetMappings().AnilistId; anilistID > 0 {
+				anilistIds = append(anilistIds, anilistID)
+				continue
+			}
+		}
+		// Animap has no entry for this MAL ID (common for specials and OVAs),
+		// so resolve it through AniList's idMal lookup instead of dropping it.
+		anilistRateLimiter.Wait()
+		if media, mErr := platform.GetAnimeByMalID(ctx, id); mErr == nil && media != nil {
+			anilistIds = append(anilistIds, media.GetID())
+		}
+	}
+	anilistIds = lo.Uniq(anilistIds)
 
 	// +---------------------+
 	// |       AniList       |
 	// +---------------------+
-
-	// Retrieve the AniList IDs from the Animap mappings stored in the cache
-	anilistIds := make([]int, 0)
-	metadataProvider.GetCache().Range(func(key string, value *metadata.AnimeMetadata) bool {
-		if value != nil {
-			anilistIds = append(anilistIds, value.GetMappings().AnilistId)
-		}
-		return true
-	})
 
 	// Fetch all media from the AniList IDs
 	anilistMedia := make([]*anilist.CompleteAnime, 0)

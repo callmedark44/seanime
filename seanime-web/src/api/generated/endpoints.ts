@@ -1277,6 +1277,16 @@ export const API_ENDPOINTS = {
         },
         /**
          *  @description
+         *  Route returns upcoming chapters for ongoing manga in the user's current list.
+         *  Release dates are scraped from AniCue; some dates are estimates.
+         */
+        GetUpcomingMangaChapters: {
+            key: "MANGA-get-upcoming-manga-chapters",
+            methods: ["GET"],
+            endpoint: "/api/v1/manga/upcoming-chapters",
+        },
+        /**
+         *  @description
          *  Route returns a manga entry for the given AniList manga id.
          *  This is used by the manga media entry pages to get all the data about the anime. It includes metadata and AniList list data.
          */

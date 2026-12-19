@@ -4,14 +4,17 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"seanime/internal/api/anicue"
 	"seanime/internal/api/anilist"
 	"seanime/internal/extension"
 	"seanime/internal/manga"
 	manga_providers "seanime/internal/manga/providers"
 	"seanime/internal/util"
 	"seanime/internal/util/result"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -20,8 +23,9 @@ import (
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 var (
-	baseMangaCache    = result.NewCache[int, *anilist.BaseManga]()
-	mangaDetailsCache = result.NewCache[int, *anilist.MangaDetailsById_Media]()
+	baseMangaCache             = result.NewCache[int, *anilist.BaseManga]()
+	mangaDetailsCache          = result.NewCache[int, *anilist.MangaDetailsById_Media]()
+	upcomingMangaChaptersCache = result.NewCache[string, []*anicue.UpcomingChapter]()
 )
 
 // HandleGetMangaPreferences
@@ -250,6 +254,96 @@ func (h *Handler) HandleGetMangaCollection(c echo.Context) error {
 	return h.RespondWithData(c, collection)
 }
 
+// HandleGetUpcomingMangaChapters
+//
+//	@summary returns upcoming chapters for ongoing manga in the user's current list.
+//	@desc Release dates are scraped from AniCue; some dates are estimates.
+//	@route /api/v1/manga/upcoming-chapters [GET]
+//	@returns []anicue.UpcomingChapter
+func (h *Handler) HandleGetUpcomingMangaChapters(c echo.Context) error {
+	const cacheKey = "upcoming"
+	if cached, ok := upcomingMangaChaptersCache.Get(cacheKey); ok {
+		return h.RespondWithData(c, cached)
+	}
+
+	collection, err := h.App.GetMangaCollection(false)
+	if err != nil {
+		return h.RespondWithError(c, err)
+	}
+
+	mediaIDs := make([]int, 0)
+	if collection != nil && collection.GetMediaListCollection() != nil {
+		for _, list := range collection.GetMediaListCollection().GetLists() {
+			if list.GetStatus() == nil || *list.GetStatus() != anilist.MediaListStatusCurrent {
+				continue
+			}
+			for _, entry := range list.GetEntries() {
+				media := entry.GetMedia()
+				if media == nil || media.GetStatus() == nil || *media.GetStatus() != anilist.MediaStatusReleasing {
+					continue
+				}
+				if media.GetFormat() != nil && (*media.GetFormat() == anilist.MediaFormatNovel || *media.GetFormat() == anilist.MediaFormatOneShot) {
+					continue
+				}
+				if media.GetID() >= 2147483648 {
+					continue
+				}
+				progress := 0
+				if entry.GetProgress() != nil {
+					progress = *entry.GetProgress()
+				}
+				if media.GetChapters() != nil && progress >= *media.GetChapters() {
+					continue
+				}
+				mediaIDs = append(mediaIDs, media.GetID())
+			}
+		}
+	}
+
+	client := anicue.NewClient()
+	ctx := c.Request().Context()
+	chapters := make([]*anicue.UpcomingChapter, 0, len(mediaIDs))
+	mu := sync.Mutex{}
+	wg := sync.WaitGroup{}
+	sem := make(chan struct{}, 4)
+
+	for _, mediaID := range mediaIDs {
+		wg.Add(1)
+		go func(mediaID int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			chapter, history, err := client.FetchChapters(ctx, mediaID)
+			if err != nil {
+				h.App.Logger.Debug().Err(err).Int("mediaId", mediaID).Msg("manga: failed to fetch upcoming chapter")
+				return
+			}
+			// shortcut: calendar history is capped at ~1 year, upgrade if users navigate further back.
+			cutoff := time.Now().AddDate(-1, 0, 1).Unix()
+			now := time.Now().Unix()
+			mu.Lock()
+			for _, past := range history {
+				if past.AirAt >= cutoff && past.AirAt <= now {
+					chapters = append(chapters, past)
+				}
+			}
+			if chapter != nil {
+				chapters = append(chapters, chapter)
+			}
+			mu.Unlock()
+		}(mediaID)
+	}
+	wg.Wait()
+
+	sort.Slice(chapters, func(i, j int) bool {
+		return chapters[i].AirAt < chapters[j].AirAt
+	})
+
+	upcomingMangaChaptersCache.SetT(cacheKey, chapters, 15*time.Minute)
+	return h.RespondWithData(c, chapters)
+}
+
 // HandleGetMangaEntry
 //
 //	@summary returns a manga entry for the given AniList manga id.
@@ -417,11 +511,17 @@ func (h *Handler) HandleGetMangaEntryChapters(c echo.Context) error {
 		titles = baseManga.GetAllTitles()
 	}
 
+	expectedChapters := 0
+	if chapters := baseManga.GetChapters(); chapters != nil {
+		expectedChapters = *chapters
+	}
+
 	container, err := h.App.MangaRepository.GetMangaChapterContainer(&manga.GetMangaChapterContainerOptions{
-		Provider: b.Provider,
-		MediaId:  b.MediaId,
-		Titles:   titles,
-		Year:     baseManga.GetStartYearSafe(),
+		Provider:         b.Provider,
+		MediaId:          b.MediaId,
+		Titles:           titles,
+		Year:             baseManga.GetStartYearSafe(),
+		ExpectedChapters: expectedChapters,
 	})
 	if err != nil {
 		return h.RespondWithError(c, err)

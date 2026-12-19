@@ -89,7 +89,7 @@ export function UndownloadedEpisodeList({ downloadInfo, media, watchedProgress, 
                                 <PluginEpisodeGridItemMenuItems isDropdownMenu={true} type="undownloaded" episode={episode} />
                             </>}
                         >
-                            <div data-undownloaded-episode-list-episode-metadata-container className="mt-1">
+                            <div data-undownloaded-episode-list-episode-metadata-container className="mt-1 transition-opacity lg:opacity-0 lg:group-hover/episode-list-item:opacity-100">
                                 <p data-undownloaded-episode-list-episode-metadata-text className="flex gap-1 items-center text-sm text-[--muted]">
                                     <BiCalendarAlt /> {episode.episodeMetadata?.airDate
                                     ? `Aired on ${new Date(episode.episodeMetadata?.airDate).toLocaleDateString()}`

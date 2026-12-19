@@ -1,8 +1,9 @@
-import { AL_MediaListStatus, Anime_ScheduleItem } from "@/api/generated/types"
+import { AL_MediaListStatus, Anime_ScheduleItem, Manga_CollectionEntry } from "@/api/generated/types"
 import { useGetAnimeCollectionSchedule } from "@/api/hooks/anime_collection.hooks"
+import { useGetMangaCollection, useGetUpcomingMangaChapters } from "@/api/hooks/manga.hooks"
 import { SeaImage } from "@/components/shared/sea-image"
 import { SeaLink } from "@/components/shared/sea-link"
-import { IconButton } from "@/components/ui/button"
+import { Button, IconButton } from "@/components/ui/button"
 import { CheckboxGroup } from "@/components/ui/checkbox"
 import { cn } from "@/components/ui/core/styling"
 import { Modal } from "@/components/ui/modal"
@@ -31,6 +32,7 @@ const MAX_EVENT_COUNT = 4
 
 export const weekStartsOnAtom = atomWithStorage("sea-calendar-week-starts-on", 1)
 export const calendarDisableAnimations = atomWithStorage("sea-calendar-disable-animations", false)
+export const calendarModeAtom = atomWithStorage<"anime" | "manga">("sea-release-calendar-mode", "anime")
 export const calendarParamsAtom = atomWithStorage("sea-release-calendar-params", {
     indicateWatchedEpisodes: true,
     listStatuses: ["PLANNING", "CURRENT", "COMPLETED", "PAUSED"] as AL_MediaListStatus[],
@@ -50,10 +52,24 @@ export function ScheduleCalendar(props: ScheduleCalendarProps) {
     } = props
 
     const anilistListData = useAtomValue(__anilist_userAnimeListDataAtom)
-
-    const { data: _schedule } = useGetAnimeCollectionSchedule({ enabled: !items })
-    const schedule = items ?? _schedule
+    const [mode, setMode] = useAtom(calendarModeAtom)
     const isUserSchedule = !items
+    const calendarMode = isUserSchedule ? mode : "anime"
+
+    const { data: _schedule } = useGetAnimeCollectionSchedule({ enabled: !items && calendarMode === "anime" })
+    const schedule = items ?? _schedule
+    const { data: mangaCollection } = useGetMangaCollection({ enabled: calendarMode === "manga" })
+    const { data: mangaChapters } = useGetUpcomingMangaChapters({ enabled: calendarMode === "manga" })
+
+    const mangaEntriesById = React.useMemo(() => {
+        const map = new Map<number, Manga_CollectionEntry>()
+        for (const list of mangaCollection?.lists ?? []) {
+            for (const entry of list.entries ?? []) {
+                map.set(entry.mediaId, entry)
+            }
+        }
+        return map
+    }, [mangaCollection])
 
     // State for the current displayed month
     const [currentDate, setCurrentDate] = React.useState(new Date())
@@ -83,16 +99,50 @@ export function ScheduleCalendar(props: ScheduleCalendarProps) {
 
     function isStatusIncluded(mediaId: number) {
         if (!isUserSchedule) return true
+        if (calendarMode === "manga") return true
         const entry = anilistListData[String(mediaId)]
         if (!entry || !entry.status) return false
         return calendarParams.listStatuses.includes(entry.status)
     }
 
     function isEpisodeWatched(mediaId: number, episodeNumber: number) {
+        if (calendarMode === "manga") {
+            const entry = mangaEntriesById.get(mediaId)
+            return (entry?.listData?.progress ?? 0) >= episodeNumber
+        }
         const entry = anilistListData[String(mediaId)]
         if (!entry || !entry.progress) return false
         return entry.progress >= episodeNumber
     }
+
+    const allEvents = React.useMemo<CalendarSourceEvent[]>(() => {
+        if (calendarMode === "manga") {
+            return (mangaChapters ?? []).flatMap(chapter => {
+                const media = mangaEntriesById.get(chapter.mediaId)?.media
+                if (!media) return []
+                return [{
+                    mediaId: chapter.mediaId,
+                    name: media.title?.userPreferred ?? media.title?.romaji ?? media.title?.english ?? "",
+                    datetime: new Date(chapter.airAt * 1000).toISOString(),
+                    episode: chapter.chapterNumber,
+                    image: media.coverImage?.large ?? media.coverImage?.medium ?? "",
+                    isSeasonFinale: false,
+                    isMovie: false,
+                    isManga: true,
+                }]
+            })
+        }
+        return (schedule ?? []).map(item => ({
+            mediaId: item.mediaId,
+            name: item.title ?? "",
+            datetime: item.dateTime!,
+            episode: item.episodeNumber || 1,
+            image: item.image ?? "",
+            isSeasonFinale: item.isSeasonFinale && !item.isMovie,
+            isMovie: item.isMovie,
+            isManga: false,
+        }))
+    }, [calendarMode, mangaChapters, mangaEntriesById, schedule])
 
     const days = React.useMemo(() => {
         const startOfCurrentMonth = startOfMonth(currentDate)
@@ -105,20 +155,21 @@ export function ScheduleCalendar(props: ScheduleCalendarProps) {
         let day = startOfCalendar
 
         while (day <= endOfCalendar) {
-            let events = schedule?.filter(item => isSameLocalDay(new Date(item.dateTime!), day) && isStatusIncluded(item.mediaId))?.map(item => {
+            let events = allEvents.filter(item => isSameLocalDay(new Date(item.datetime), day) && isStatusIncluded(item.mediaId)).map(item => {
                 return {
-                    id: String(item.mediaId) + "-" + String(item.episodeNumber) + "-" + String(item.dateTime),
-                    name: item.title,
-                    time: format(new Date(item.dateTime!), "HH:mm"),
-                    datetime: item.dateTime!,
-                    href: `/entry?id=${item.mediaId}`,
+                    id: String(item.mediaId) + "-" + String(item.episode) + "-" + String(item.datetime),
+                    name: item.name,
+                    time: format(new Date(item.datetime), "HH:mm"),
+                    datetime: item.datetime,
+                    href: item.isManga ? `/manga/entry?id=${item.mediaId}` : `/entry?id=${item.mediaId}`,
                     image: item.image,
-                    episode: item.episodeNumber || 1,
-                    isSeasonFinale: item.isSeasonFinale && !item.isMovie,
+                    episode: item.episode,
+                    isSeasonFinale: item.isSeasonFinale,
                     isMovie: item.isMovie,
-                    isWatched: isEpisodeWatched(item.mediaId, item.episodeNumber),
+                    isManga: item.isManga,
+                    isWatched: isEpisodeWatched(item.mediaId, item.episode),
                 }
-            }) ?? []
+            })
             events = sortBy(events, (e) => e.episode)
             events = sortBy(events, (e) => e.datetime)
 
@@ -132,7 +183,7 @@ export function ScheduleCalendar(props: ScheduleCalendarProps) {
             day = addDays(day, 1)
         }
         return daysArray
-    }, [currentDate, weekStartsOn, schedule, calendarParams])
+    }, [currentDate, weekStartsOn, allEvents, calendarParams, calendarMode, mangaEntriesById, anilistListData, isUserSchedule])
 
 
     return (
@@ -171,6 +222,23 @@ export function ScheduleCalendar(props: ScheduleCalendarProps) {
                         size="sm"
                         data-schedule-calendar-header-button-next
                     />
+
+                    {isUserSchedule && (
+                        <div className="flex rounded-lg border p-0.5" data-schedule-calendar-mode-switch>
+                            <Button
+                                size="xs"
+                                intent={calendarMode === "anime" ? "primary-subtle" : "gray-basic"}
+                                onClick={() => setMode("anime")}
+                                data-schedule-calendar-mode-anime
+                            >Anime</Button>
+                            <Button
+                                size="xs"
+                                intent={calendarMode === "manga" ? "primary-subtle" : "gray-basic"}
+                                onClick={() => setMode("manga")}
+                                data-schedule-calendar-mode-manga
+                            >Manga</Button>
+                        </div>
+                    )}
 
                     <Popover
                         trigger={<IconButton icon={<BiCog />} intent="gray-basic" size="sm" data-schedule-calendar-header-button-settings />}
@@ -257,7 +325,7 @@ export function ScheduleCalendar(props: ScheduleCalendarProps) {
                     </div>
 
                     <div className="hidden lg:flex bg-[--background] text-xs leading-6 text-gray-200 flex-auto" data-schedule-calendar-desktop>
-                        <div className="w-full grid grid-cols-7 grid-rows-6 gap-2 p-2" data-schedule-calendar-desktop-grid>
+                        <div className="w-full grid grid-cols-7 auto-rows-[minmax(10rem,1fr)] gap-2 p-2" data-schedule-calendar-desktop-grid>
                             {days.map((day, index) => (
                                 <CalendarDay
                                     key={index}
@@ -284,6 +352,18 @@ type CalendarEvent = {
     isSeasonFinale: boolean
     isMovie: boolean
     isWatched: boolean
+    isManga: boolean
+}
+
+type CalendarSourceEvent = {
+    mediaId: number
+    name: string
+    datetime: string
+    episode: number
+    image: string
+    isSeasonFinale: boolean
+    isMovie: boolean
+    isManga: boolean
 }
 
 type CalendarDayItem = {
@@ -309,7 +389,7 @@ function MobileCalendarList({ days }: MobileCalendarListProps) {
     if (relevantDays.length === 0) {
         return (
             <div className="p-6 text-center text-[--muted]">
-                <p>No scheduled episodes for this month</p>
+                <p>No scheduled releases for this month</p>
             </div>
         )
     }
@@ -373,7 +453,7 @@ function MobileDayItem({ day, calendarParams }: MobileDayItemProps) {
                         className="text-xs text-[--muted] bg-gray-800 px-2 py-1 rounded-full"
                         data-schedule-calendar-mobile-list-day-item-event-count
                     >
-                        {day.events.length} episode{day.events.length !== 1 ? "s" : ""}
+                        {day.events.length} {day.events[0].isManga ? "chapter" : "episode"}{day.events.length !== 1 ? "s" : ""}
                     </div>
                 )}
             </div>
@@ -392,7 +472,7 @@ function MobileDayItem({ day, calendarParams }: MobileDayItemProps) {
 
             {day.isToday && day.events.length === 0 && (
                 <div className="ml-0 lg:ml-13 text-sm text-[--muted] italic" data-schedule-calendar-mobile-list-day-item-no-events>
-                    No episodes scheduled for today
+                    No releases scheduled for today
                 </div>
             )}
         </div>
@@ -449,7 +529,7 @@ function MobileEventItem({ event, calendarParams }: MobileEventItemProps) {
                         className="flex items-center gap-2 mt-2 text-sm text-[--muted]"
                         data-schedule-calendar-mobile-list-day-item-event-episode-time
                     >
-                        <span className="font-medium" data-schedule-calendar-mobile-list-day-item-event-episode>Episode {event.episode}</span>
+                        <span className="font-medium" data-schedule-calendar-mobile-list-day-item-event-episode>{event.isManga ? "Chapter" : "Episode"} {event.episode}</span>
                         {event.time && <span>•</span>}
                         {event.time && <span data-schedule-calendar-mobile-list-day-item-event-time>{event.time}</span>}
                         {event.isSeasonFinale && <span>•</span>}
@@ -473,6 +553,7 @@ function CalendarDayModal({ day, open, onOpenChange }: CalendarDayModalProps) {
     const hasEvents = day.events.length > 0
     const calendarParams = useAtomValue(calendarParamsAtom)
     const localDay = parseISO(day.date)
+    const unit = day.events[0]?.isManga ? "chapter" : "episode"
 
     return (
         <Modal
@@ -480,8 +561,8 @@ function CalendarDayModal({ day, open, onOpenChange }: CalendarDayModalProps) {
             onOpenChange={onOpenChange}
             title={format(localDay, "EEEE, MMMM d, yyyy")}
             description={hasEvents
-                ? `${day.events.length} scheduled episode${day.events.length !== 1 ? "s" : ""}`
-                : "No scheduled episodes for this day"}
+                ? `${day.events.length} scheduled ${unit}${day.events.length !== 1 ? "s" : ""}`
+                : `No scheduled ${unit}s for this day`}
             contentClass="max-w-2xl gap-0 p-0 overflow-hidden"
             headerClass="px-5 pt-5 pb-3 pr-12"
             closeClass="right-5 top-5"
@@ -506,7 +587,7 @@ function CalendarDayModal({ day, open, onOpenChange }: CalendarDayModalProps) {
                         className="rounded-lg border bg-[--paper] p-4 text-sm text-[--muted]"
                         data-schedule-calendar-day-modal-empty
                     >
-                        No episodes are scheduled for this day.
+                        No {unit}s are scheduled for this day.
                     </div>
                 )}
             </div>
@@ -598,7 +679,7 @@ function CalendarEventList({ events, onEventHover }: CalendarEventListProps) {
     const calendarParams = useAtomValue(calendarParamsAtom)
 
     return (
-        <ol className="mt-1 sm:mt-2 relative z-[1] space-y-0.5 sm:space-y-1" data-schedule-calendar-event-list>
+        <ol className="mt-1 sm:mt-2 relative z-[1] min-h-0 overflow-hidden space-y-0.5 sm:space-y-1" data-schedule-calendar-event-list>
             {events.slice(0, MAX_EVENT_COUNT).map((event) => (
                 <li
                     key={event.id}
@@ -634,7 +715,7 @@ function CalendarEventList({ events, onEventHover }: CalendarEventListProps) {
                                 {/*</span>*/}
                             </p>
                             <p className="text-xs text-[--muted] lg:hidden" data-schedule-calendar-event-item-episode>
-                                Ep. {event.episode}
+                                {event.isManga ? "Ch." : "Ep."} {event.episode}
                                 {event.time && <span className="ml-1" data-schedule-calendar-event-item-time>• {event.time}</span>}
                             </p>
                         </div>
@@ -644,7 +725,7 @@ function CalendarEventList({ events, onEventHover }: CalendarEventListProps) {
                             data-schedule-calendar-event-item-episode-time
                         >
                             <span className="mr-1 text-sm group-hover:text-[--foreground] font-semibold" data-schedule-calendar-event-item-episode>
-                                Ep. {event.episode}
+                                {event.isManga ? "Ch." : "Ep."} {event.episode}
                             </span>
                         </time>
                     </SeaLink>
@@ -676,7 +757,7 @@ function CalendarEventList({ events, onEventHover }: CalendarEventListProps) {
                                         {event.name}
                                     </p>
                                     <p className="flex-none" data-schedule-calendar-event-list-item-more-episode>
-                                        Ep. {event.episode}
+                                        {event.isManga ? "Ch." : "Ep."} {event.episode}
                                     </p>
                                     <time
                                         dateTime={event.datetime}
@@ -711,7 +792,7 @@ function CalendarDay({ day, index }: { day: CalendarDayItem, index: number }) {
             key={index}
             className={cn(
                 day.isCurrentMonth ? "bg-[--background]" : "opacity-20",
-                "relative py-1 px-1 sm:py-2 sm:px-3 h-24 sm:h-32 lg:h-40 rounded-md",
+                "relative py-1 px-1 sm:py-2 sm:px-3 h-full min-h-0 overflow-hidden rounded-md",
                 "flex flex-col justify-between group",
             )}
             data-schedule-calendar-day-item
@@ -726,7 +807,7 @@ function CalendarDay({ day, index }: { day: CalendarDayItem, index: number }) {
                 />
             )}
 
-            <div className="absolute -top-2 left-10 right-1 z-[5] pointer-events-none hidden lg:block">
+            <div className="absolute top-1 left-10 right-1 z-[5] pointer-events-none hidden lg:block">
                 <div
                     className={cn(
                         "transition-all duration-300 ease-out",
@@ -748,7 +829,7 @@ function CalendarDay({ day, index }: { day: CalendarDayItem, index: number }) {
                                     : "")}</span>
                                 {hoveredEvent.isSeasonFinale &&
                                     <span className="text-[--blue] ml-1" data-schedule-calendar-day-hovered-event-text-finale>Finale</span>}
-                                <span className="ml-1" data-schedule-calendar-day-hovered-event-text-episode> Ep. {hoveredEvent.episode}</span>
+                                <span className="ml-1" data-schedule-calendar-day-hovered-event-text-episode> {hoveredEvent.isManga ? "Ch." : "Ep."} {hoveredEvent.episode}</span>
                                 {hoveredEvent.time &&
                                     <span className="ml-1" data-schedule-calendar-day-hovered-event-text-time>- {hoveredEvent.time}</span>}
                             </p>

@@ -508,7 +508,7 @@ func (pm *PlaybackManager) PlayNextEpisode() (err error) {
 			return errors.New("could not play next episode")
 		}
 
-		nextLf, found := pm.currentLocalFileWrapperEntry.MustGet().FindNextEpisode(pm.currentLocalFile.MustGet())
+		nextLf, found := pm.findNextEpisodeLF(pm.currentLocalFileWrapperEntry.MustGet(), pm.currentLocalFile.MustGet())
 		if !found {
 			return errors.New("could not play next episode")
 		}

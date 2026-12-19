@@ -65,12 +65,29 @@ export function useGetRawAnilistMangaCollectionTags() {
     })
 }
 
-export function useGetMangaCollection() {
+export function useGetMangaCollection({ enabled = true }: { enabled?: boolean } = {}) {
     return useServerQuery<Manga_Collection>({
         endpoint: API_ENDPOINTS.MANGA.GetMangaCollection.endpoint,
         method: API_ENDPOINTS.MANGA.GetMangaCollection.methods[0],
         queryKey: [API_ENDPOINTS.MANGA.GetMangaCollection.key],
-        enabled: true,
+        enabled,
+    })
+}
+
+export type UpcomingMangaChapter = {
+    mediaId: number
+    chapterNumber: number
+    airAt: number
+    isEstimate: boolean
+}
+
+export function useGetUpcomingMangaChapters({ enabled = true }: { enabled?: boolean } = {}) {
+    return useServerQuery<UpcomingMangaChapter[]>({
+        endpoint: API_ENDPOINTS.MANGA.GetUpcomingMangaChapters.endpoint,
+        method: API_ENDPOINTS.MANGA.GetUpcomingMangaChapters.methods[0],
+        queryKey: [API_ENDPOINTS.MANGA.GetUpcomingMangaChapters.key],
+        enabled,
+        staleTime: 15 * 60 * 1000,
     })
 }
 

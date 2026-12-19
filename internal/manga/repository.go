@@ -112,7 +112,12 @@ const (
 //
 // Note: Each bucket contains only 1 key-value pair.
 func (r *Repository) getFcProviderBucket(provider string, mediaId int, bucketType bucketType) filecache.Bucket {
-	return filecache.NewBucket("manga_"+provider+"_"+string(bucketType)+"_"+strconv.Itoa(mediaId), time.Hour*24*7)
+	ttl := time.Hour * 24 * 7
+	if bucketType == bucketTypeChapter {
+		// Chapter lists go stale within days when new chapters release.
+		ttl = time.Hour
+	}
+	return filecache.NewBucket("manga_"+provider+"_"+string(bucketType)+"_"+strconv.Itoa(mediaId), ttl)
 }
 
 // EmptyMangaCache deletes all manga buckets associated with the given mediaId.

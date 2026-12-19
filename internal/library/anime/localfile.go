@@ -73,6 +73,13 @@ func newLocalFile(opath string, info *filesystem.SeparatedFilePath) *LocalFile {
 	// Parse filename
 	fElements := habari.Parse(info.Filename)
 	parsedInfo := NewLocalFileParsedData(info.Filename, fElements)
+	// habari treats bare single-digit filenames ("1.mkv") as titles instead of
+	// episodes, unlike "10.mkv"; treat them as episodes.
+	// shortcut: only bare numeric stems; extend if "Show - 1.mkv" is reported.
+	if parsedInfo.Episode == "" && isBareEpisodeNumber(parsedInfo.Title) {
+		parsedInfo.Episode = parsedInfo.Title
+		parsedInfo.Title = ""
+	}
 
 	// Parse dir names
 	parsedFolderInfo := make([]*LocalFileParsedData, 0)
@@ -100,6 +107,18 @@ func newLocalFile(opath string, info *filesystem.SeparatedFilePath) *LocalFile {
 	}
 
 	return localFile
+}
+
+func isBareEpisodeNumber(s string) bool {
+	if len(s) == 0 || len(s) > 3 {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // NewLocalFileParsedData Converts habari.Metadata into LocalFileParsedData, which is more suitable.

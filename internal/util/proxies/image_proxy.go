@@ -174,6 +174,21 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 		return data, contentType, nil
 	}
 
+	// Derive a sized variant from the cached original instead of refetching it.
+	plainKey := ip.cacheKey(url, headers, ImageOptions{})
+	if plainKey != key && (opts.Width > 0 || opts.Height > 0) {
+		if data, contentType, ok := ip.readCache(plainKey); ok {
+			body, resizedType, _ := resizeImage(data, opts)
+			if body == nil {
+				body = data
+			} else if resizedType != "" {
+				contentType = resizedType
+			}
+			ip.writeCache(key, body, contentType)
+			return body, contentType, nil
+		}
+	}
+
 	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContextAlways).DisableAutoReadResponse()
 	client.SetRedirectPolicy(func(redirectReq *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
@@ -208,6 +223,8 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 			}
 		}
 		if opts.Width > 0 || opts.Height > 0 {
+			// Keep the original so other sizes can be derived without refetching.
+			ip.writeCache(plainKey, body, contentType)
 			if resized, resizedType, resizeErr := resizeImage(body, opts); resizeErr == nil && resized != nil {
 				body = resized
 				if resizedType != "" {

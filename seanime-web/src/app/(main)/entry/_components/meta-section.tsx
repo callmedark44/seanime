@@ -30,7 +30,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip } from "@/components/ui/tooltip"
 import { TORRENT_CLIENT } from "@/lib/server/settings"
 import { getCustomSourceExtensionId, getCustomSourceMediaSiteUrl, isCustomSource } from "@/lib/server/utils"
+import { customOrderDisplayAtom, customOrderEnabledIdsAtom, isCustomOrderEnabled } from "@/app/(main)/entry/_lib/watch-order"
 import { useThemeSettings } from "@/lib/theme/theme-hooks"
+import { useAtomValue } from "jotai/react"
 import React from "react"
 import { BiExtension } from "react-icons/bi"
 import { IoInformationCircle } from "react-icons/io5"
@@ -60,6 +62,10 @@ export function MetaSection(props: { entry: Anime_Entry, details: AL_AnimeDetail
 
     if (!entry.media) return null
 
+    const customEnabledIds = useAtomValue(customOrderEnabledIdsAtom)
+    const customDisplay = useAtomValue(customOrderDisplayAtom)
+    const customActive = isCustomOrderEnabled(customEnabledIds, entry.watchOrder?.id) && !!customDisplay
+
     const { hasTorrentProvider } = useHasTorrentProvider()
     const { hasDebridService } = useHasDebridService()
     const { currentView, setView, isLibraryView } = useAnimeEntryPageView()
@@ -72,14 +78,14 @@ export function MetaSection(props: { entry: Anime_Entry, details: AL_AnimeDetail
 
     return (
         <MediaPageHeader
-            backgroundImage={entry.media?.bannerImage}
-            coverImage={entry.media?.coverImage?.extraLarge}
+            backgroundImage={customActive ? (customDisplay.bannerImage || customDisplay.coverImage) : entry.media?.bannerImage}
+            coverImage={customActive ? customDisplay.coverImage : entry.media?.coverImage?.extraLarge}
         >
 
             <MediaPageHeaderDetailsContainer>
 
                 <MediaPageHeaderEntryDetails
-                    coverImage={entry.media?.coverImage?.extraLarge || entry.media?.coverImage?.large}
+                    coverImage={customActive ? customDisplay.coverImage : (entry.media?.coverImage?.extraLarge || entry.media?.coverImage?.large)}
                     title={entry.media?.title?.userPreferred}
                     color={entry.media?.coverImage?.color}
                     englishTitle={entry.media?.title?.english}

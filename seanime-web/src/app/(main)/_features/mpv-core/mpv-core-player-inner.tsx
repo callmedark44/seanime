@@ -24,7 +24,7 @@ import {
 } from "@/app/(main)/_features/media-core/media-core-overlays"
 import { MediaCoreTopSectionView } from "@/app/(main)/_features/media-core/media-core-playback-info"
 import { mediaCorePreferencesAtom } from "@/app/(main)/_features/media-core/media-core-preferences"
-import { clampVolumeBoost, formatVolumeBoost, VOLUME_BOOST_MIN, VOLUME_BOOST_STEP } from "@/app/(main)/_features/media-core/media-core-volume-boost"
+import { clampVolumeBoost, formatVolumeBoost, VOLUME_BOOST_MIN, VOLUME_BOOST_STEP, volumeBoostGainDb } from "@/app/(main)/_features/media-core/media-core-volume-boost"
 import { startVideoCoreMiniPlayerTransition } from "@/app/(main)/_features/video-core/video-core"
 import { useVideoCoreInSight, vc_inSight_open, VideoCoreInSight } from "@/app/(main)/_features/video-core/video-core-in-sight"
 
@@ -1018,11 +1018,22 @@ function MpvCorePlayerContent(props: MpvCorePlayerContentProps) {
         if (!metadataReadyRef.current) return
         if (event.volume != null) setVolume(Math.max(0, Math.min(1, event.volume / 100)))
     })
-    // Apply the boost before the limiter.
+    // Apply the boost before the limiter. Windows builds bundle the lavfi
+    // volume/alimiter filters; macOS/Linux builds do not, so there the boost
+    // uses mpv's built-in volume-gain property (decibels) instead (#1025).
     const boostLimiterPlayerRef = React.useRef<typeof player>(null)
     React.useEffect(() => {
         if (!player) return
         const boost = clampVolumeBoost(volumeBoost)
+
+        const isWindows = serverStatus?.os === "windows" || (typeof window !== "undefined" && window.electron?.platform === "win32")
+        if (!isWindows) {
+            player.command(["set_property", "volume-gain", String(volumeBoostGainDb(boost))]).catch(() => undefined)
+            return
+        }
+
+        // Clear any volume-gain left over from before the platform was known.
+        player.command(["set_property", "volume-gain", "0"]).catch(() => undefined)
 
         const wantsLimiter = boost > VOLUME_BOOST_MIN
         const hasLimiter = boostLimiterPlayerRef.current === player
@@ -1035,7 +1046,7 @@ function MpvCorePlayerContent(props: MpvCorePlayerContentProps) {
             boostLimiterPlayerRef.current = null
             player.command(["af", "remove", "@volume-boost"]).catch(() => undefined)
         }
-    }, [player, volumeBoost])
+    }, [player, volumeBoost, serverStatus?.os])
 
     useMpvPrismEvent(player, "mute", event => {
         if (!metadataReadyRef.current) return

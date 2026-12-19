@@ -116,26 +116,31 @@ const (
 	MangaCollectionBucket          = "manga-collection"
 	MangaCollectionTagsBucket      = "manga-collection-tags"
 	BaseAnimeBucket                = "base-anime"
-	BaseAnimeMalBucket             = "base-anime-mal"
-	CompleteAnimeBucket            = "complete-anime"
-	AnimeDetailsBucket             = "anime-details"
-	BaseMangaBucket                = "base-manga"
-	MangaDetailsBucket             = "manga-details"
-	ViewerBucket                   = "viewer"
-	ViewerStatsBucket              = "viewer-stats"
-	StudioDetailsBucket            = "studio-details"
-	AnimeAiringScheduleBucket      = "anime-airing-schedule"
-	AnimeAiringScheduleRawBucket   = "anime-airing-schedule-raw"
-	ListAnimeBucket                = "list-anime"
-	ListRecentAnimeBucket          = "list-recent-anime"
-	SearchBaseMangaBucket          = "search-base-manga"
-	ListMangaBucket                = "list-manga"
-	SearchBaseAnimeByIdsBucket     = "search-base-anime-by-ids"
-	CustomQueryBucket              = "custom-query"
-	PendingMediaListUpdatesBucket  = "pending-media-list-updates"
+	// BaseAnimeCacheFreshness is how long cached media details are served without
+	// a network round-trip. Library entries outside the AniList collection are only
+	// fetched once per boot, so a short window makes every boot re-fetch the whole
+	// library and burn the rate limit.
+	BaseAnimeCacheFreshness       = 7 * 24 * time.Hour
+	BaseAnimeMalBucket            = "base-anime-mal"
+	CompleteAnimeBucket           = "complete-anime"
+	AnimeDetailsBucket            = "anime-details"
+	BaseMangaBucket               = "base-manga"
+	MangaDetailsBucket            = "manga-details"
+	ViewerBucket                  = "viewer"
+	ViewerStatsBucket             = "viewer-stats"
+	StudioDetailsBucket           = "studio-details"
+	AnimeAiringScheduleBucket     = "anime-airing-schedule"
+	AnimeAiringScheduleRawBucket  = "anime-airing-schedule-raw"
+	ListAnimeBucket               = "list-anime"
+	ListRecentAnimeBucket         = "list-recent-anime"
+	SearchBaseMangaBucket         = "search-base-manga"
+	ListMangaBucket               = "list-manga"
+	SearchBaseAnimeByIdsBucket    = "search-base-anime-by-ids"
+	CustomQueryBucket             = "custom-query"
+	PendingMediaListUpdatesBucket = "pending-media-list-updates"
 
 	maxNonCollectionCacheEntries      = 10
-	maxNonCollectionMediaCacheEntries = 50
+	maxNonCollectionMediaCacheEntries = 1000
 	// Collection update interval (refresh collection tracking every 30 minutes)
 	collectionUpdateInterval = 30 * time.Minute
 )
@@ -561,16 +566,30 @@ func (c *CacheLayer) boundedCacheSet(bucketName string, cacheKey string, data in
 		return c.fileCacher.SetPerm(bucket, cacheKey, data)
 	}
 
-	// For non-collection media, enforce the limit
+	// For non-collection media, enforce the limit on non-collection entries only.
+	// Counting every entry in the bucket would evict collection media and thrash
+	// the cache once the bucket grows past the limit.
 	allData, err := filecache.GetAll[interface{}](c.fileCacher, filecache.NewBucket(bucket.Name(), 0))
 	if err != nil {
 		return err
 	}
 
-	// If we're at the limit, remove the oldest entry (simple FIFO for now)
-	if len(allData) >= maxNonCollectionMediaCacheEntries {
-		// Remove the first key we find (this is a simple implementation)
-		for key := range allData {
+	nonCollectionKeys := make([]string, 0, len(allData))
+	for key := range allData {
+		if id, parseErr := strconv.Atoi(key); parseErr == nil {
+			if _, inCollection := c.collectionMediaIDs.Get(id); inCollection {
+				continue
+			}
+		}
+		nonCollectionKeys = append(nonCollectionKeys, key)
+	}
+
+	// If we're at the limit, remove the oldest non-collection entry (simple FIFO for now)
+	if len(nonCollectionKeys) >= maxNonCollectionMediaCacheEntries {
+		for _, key := range nonCollectionKeys {
+			if key == cacheKey {
+				continue
+			}
 			if err := c.fileCacher.DeletePerm(bucket, key); err == nil {
 				break
 			}
@@ -880,6 +899,17 @@ func (c *CacheLayer) BaseAnimeByID(ctx context.Context, id *int, interceptors ..
 	}
 
 	cacheKey := c.generateCacheKey(id)
+
+	// Media details rarely change: serve a recent cached copy without hitting the
+	// network, otherwise every restart re-fetches the whole library's media.
+	if ShouldCache.Load() {
+		var cached anilist.BaseAnimeByID
+		if found, updatedAt, err := c.fileCacher.GetPermWithUpdatedAt(c.buckets[BaseAnimeBucket], cacheKey, &cached); err == nil && found &&
+			time.Since(updatedAt) < BaseAnimeCacheFreshness {
+			return &cached, nil
+		}
+	}
+
 	res, err := networkFirstGet(c, BaseAnimeBucket, cacheKey, func() (*anilist.BaseAnimeByID, error) {
 		return c.anilistClientRef.Get().BaseAnimeByID(ctx, id, interceptors...)
 	})
@@ -917,6 +947,17 @@ func (c *CacheLayer) CompleteAnimeByID(ctx context.Context, id *int, interceptor
 	}
 
 	cacheKey := c.generateCacheKey(id)
+
+	// Same freshness rule as BaseAnimeByID: relations change rarely and the
+	// scanner asks for the same media on every run.
+	if ShouldCache.Load() {
+		var cached anilist.CompleteAnimeByID
+		if found, updatedAt, err := c.fileCacher.GetPermWithUpdatedAt(c.buckets[CompleteAnimeBucket], cacheKey, &cached); err == nil && found &&
+			time.Since(updatedAt) < BaseAnimeCacheFreshness {
+			return &cached, nil
+		}
+	}
+
 	res, err := networkFirstGet(c, CompleteAnimeBucket, cacheKey, func() (*anilist.CompleteAnimeByID, error) {
 		return c.anilistClientRef.Get().CompleteAnimeByID(ctx, id, interceptors...)
 	})

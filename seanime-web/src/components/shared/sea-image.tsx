@@ -96,12 +96,17 @@ export const SeaImage = forwardRef<HTMLImageElement, ImageProps & { isExternal?:
             || (allowGif && props.src.endsWith(".gif"))
         )
 
-        const resolvedSrc = typeof props.src === "string"
-            ? getImageUrl(props.src, {
-                width: resizeWidth ?? measuredSize?.width,
-                height: resizeHeight ?? measuredSize?.height,
-            })
-            : props.src
+        // Wait one frame for measurement instead of first fetching the un-sized
+        // URL, then swapping to a sized URL under a different server cache key.
+        const awaitingMeasure = shouldMeasure && resizeWidth == null && resizeHeight == null && !measuredSize
+        const resolvedSrc = awaitingMeasure
+            ? undefined
+            : typeof props.src === "string"
+                ? getImageUrl(props.src, {
+                    width: resizeWidth ?? measuredSize?.width,
+                    height: resizeHeight ?? measuredSize?.height,
+                })
+                : props.src
         const isProxied = typeof resolvedSrc === "string" && resolvedSrc.includes("/api/v1/image-proxy")
         const effectiveOverride = (blocked || hasError) ? "/no-cover.png" : props.overrideSrc
 
@@ -113,7 +118,7 @@ export const SeaImage = forwardRef<HTMLImageElement, ImageProps & { isExternal?:
         return <Image
             ref={setImageRef}
             {...props}
-            src={resolvedSrc || ""}
+            src={resolvedSrc}
             alt={props.alt || ""}
             fill={fill}
             priority={priority}
