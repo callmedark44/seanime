@@ -201,10 +201,11 @@ html.electron-linux {
 
 html.electron-linux body {
     overflow: hidden;
-    /* Paint an opaque, rounded base so a loading/cross-fading UI never reveals the desktop
-       through the transparent Electron window. */
-    background-color: var(--background) !important;
-    border-radius: 24px;
+    /* Transparent: an opaque body background propagates to the canvas and
+       repaints on hover, flashing the transparent window corners. #root
+       below paints the opaque rounded surface on its own. */
+    background-color: transparent !important;
+    border-radius: 0;
 }
 
 html.electron-linux #root {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -27,6 +28,51 @@ var (
 	mangaDetailsCache          = result.NewCache[int, *anilist.MangaDetailsById_Media]()
 	upcomingMangaChaptersCache = result.NewCache[string, []*anicue.UpcomingChapter]()
 )
+
+// proxyMangaCoverURLs rewrites external cover image URLs in a manga API payload
+// to this server's image-proxy URLs. Clients without direct internet access
+// (e.g. the Mihon Seanime extension on a phone) load covers through the proxy
+// instead of the AniList CDN; the proxy accepts the X-Seanime-Token header
+// those clients already send to server URLs. The payload is round-tripped
+// through JSON so cached structs are never mutated. Web clients already
+// handle absolute proxy URLs (see SeaImage/getImageUrl).
+func proxyMangaCoverURLs(c echo.Context, payload any) any {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return payload
+	}
+	var root any
+	if err := json.Unmarshal(data, &root); err != nil {
+		return payload
+	}
+	base := c.Scheme() + "://" + c.Request().Host
+	rewriteCoverURLs(root, base)
+	return root
+}
+
+func rewriteCoverURLs(v any, base string) {
+	switch t := v.(type) {
+	case map[string]any:
+		if _, ok := t["extraLarge"]; ok {
+			for _, k := range []string{"extraLarge", "large", "medium"} {
+				s, ok := t[k].(string)
+				if !ok || s == "" {
+					continue
+				}
+				if (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")) && !strings.Contains(s, "/api/v1/image-proxy") {
+					t[k] = base + "/api/v1/image-proxy?url=" + url.QueryEscape(s)
+				}
+			}
+		}
+		for _, child := range t {
+			rewriteCoverURLs(child, base)
+		}
+	case []any:
+		for _, child := range t {
+			rewriteCoverURLs(child, base)
+		}
+	}
+}
 
 // HandleGetMangaPreferences
 //
@@ -251,7 +297,7 @@ func (h *Handler) HandleGetMangaCollection(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
-	return h.RespondWithData(c, collection)
+	return h.RespondWithData(c, proxyMangaCoverURLs(c, collection))
 }
 
 // HandleGetUpcomingMangaChapters
@@ -378,7 +424,7 @@ func (h *Handler) HandleGetMangaEntry(c echo.Context) error {
 		baseMangaCache.SetT(entry.MediaId, entry.Media, 1*time.Hour)
 	}
 
-	return h.RespondWithData(c, entry)
+	return h.RespondWithData(c, proxyMangaCoverURLs(c, entry))
 }
 
 // HandleGetMangaEntryDetails
@@ -396,7 +442,7 @@ func (h *Handler) HandleGetMangaEntryDetails(c echo.Context) error {
 	}
 
 	if detailsMedia, found := mangaDetailsCache.Get(id); found {
-		return h.RespondWithData(c, detailsMedia)
+		return h.RespondWithData(c, proxyMangaCoverURLs(c, detailsMedia))
 	}
 
 	details, err := h.App.AnilistPlatformRef.Get().GetMangaDetails(c.Request().Context(), id)
@@ -406,7 +452,7 @@ func (h *Handler) HandleGetMangaEntryDetails(c echo.Context) error {
 
 	mangaDetailsCache.SetT(id, details, 1*time.Hour)
 
-	return h.RespondWithData(c, details)
+	return h.RespondWithData(c, proxyMangaCoverURLs(c, details))
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -650,7 +696,7 @@ func (h *Handler) HandleAnilistListManga(c echo.Context) error {
 
 	cached, ok := anilistListMangaCache.Get(cacheKey)
 	if ok {
-		return h.RespondWithData(c, cached)
+		return h.RespondWithData(c, proxyMangaCoverURLs(c, cached))
 	}
 
 	ret, err := anilist.ListMangaM(
@@ -678,7 +724,7 @@ func (h *Handler) HandleAnilistListManga(c echo.Context) error {
 		anilistListMangaCache.SetT(cacheKey, ret, time.Minute*10)
 	}
 
-	return h.RespondWithData(c, ret)
+	return h.RespondWithData(c, proxyMangaCoverURLs(c, ret))
 }
 
 // HandleUpdateMangaProgress
