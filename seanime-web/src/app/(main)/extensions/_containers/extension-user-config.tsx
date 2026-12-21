@@ -104,17 +104,19 @@ function Content({ extension, userConfigError }: { extension: Extension_Extensio
             )}
 
             {extUserConfig?.userConfig?.fields?.map(field => {
-                if (field.type === "text") {
+                if (field.type === "text" || field.type === "password") {
                     return (
                         <TextInput
                             key={field.name}
+                            type={field.type === "password" ? "password" : undefined}
+                            autoComplete={field.type === "password" ? "off" : undefined}
                             label={field.label}
                             value={userConfigFormValues[field.name] || field.default}
                             onValueChange={v => setUserConfigFormValues(draft => {
                                 draft[field.name] = v
                                 return
                             })}
-                            help={!!field.default ? `Default: ${field.default}` : undefined}
+                            help={field.type === "password" ? undefined : (!!field.default ? `Default: ${field.default}` : undefined)}
                         />
                     )
                 }

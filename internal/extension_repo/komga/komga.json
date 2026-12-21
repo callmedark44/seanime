@@ -22,7 +22,7 @@
         "default": ""
       },
       {
-        "type": "text",
+        "type": "password",
         "name": "apiKey",
         "label": "Komga API key (optional, overrides username/password)",
         "default": ""
@@ -34,7 +34,7 @@
         "default": ""
       },
       {
-        "type": "text",
+        "type": "password",
         "name": "password",
         "label": "Password",
         "default": ""

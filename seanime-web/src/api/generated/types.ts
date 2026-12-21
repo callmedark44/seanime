@@ -2416,7 +2416,7 @@ export type Extension_ConfigFieldSelectOption = {
  * - Filename: extension.go
  * - Package: extension
  */
-export type Extension_ConfigFieldType = "text" | "switch" | "select"
+export type Extension_ConfigFieldType = "text" | "password" | "switch" | "select"
 
 /**
  * - Filepath: internal/extension/extension.go
