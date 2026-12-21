@@ -299,12 +299,15 @@ export function useGrantPluginPermissions() {
     })
 }
 
-export function useGetMarketplaceExtensions(marketplaceUrl?: string) {
-    const url = marketplaceUrl ? `?marketplace=${encodeURIComponent(marketplaceUrl)}` : ""
+export function useGetMarketplaceExtensions(marketplaceUrls: string[] = [""]) {
+    const params = marketplaceUrls
+        .map(u => `marketplace=${encodeURIComponent(u)}`)
+        .join("&")
+    const url = params ? `?${params}` : ""
     return useServerQuery<Array<Extension_Extension>>({
         endpoint: `${API_ENDPOINTS.EXTENSIONS.GetMarketplaceExtensions.endpoint}${url}`,
         method: API_ENDPOINTS.EXTENSIONS.GetMarketplaceExtensions.methods[0],
-        queryKey: [API_ENDPOINTS.EXTENSIONS.GetMarketplaceExtensions.key, marketplaceUrl],
+        queryKey: [API_ENDPOINTS.EXTENSIONS.GetMarketplaceExtensions.key, marketplaceUrls.join("\n")],
         enabled: true,
     })
 }

@@ -244,7 +244,7 @@ func (r *Repository) GetUpdateData() (ret []UpdateData) {
 
 func (r *Repository) ListExtensionData() (ret []*extension.Extension) {
 	r.extensionBankRef.Get().Range(func(key string, ext extension.BaseExtension) bool {
-		retExt := extension.ToExtensionData(ext)
+		retExt := RedactExtensionPasswords(extension.ToExtensionData(ext))
 		retExt.Payload = ""
 		ret = append(ret, retExt)
 		return true
@@ -256,7 +256,7 @@ func (r *Repository) ListExtensionData() (ret []*extension.Extension) {
 func (r *Repository) ListDevelopmentModeExtensions() (ret []*extension.Extension) {
 	r.extensionBankRef.Get().Range(func(key string, ext extension.BaseExtension) bool {
 		if ext.GetIsDevelopment() {
-			retExt := extension.ToExtensionData(ext)
+			retExt := RedactExtensionPasswords(extension.ToExtensionData(ext))
 			retExt.Payload = ""
 			ret = append(ret, retExt)
 		}
@@ -268,7 +268,9 @@ func (r *Repository) ListDevelopmentModeExtensions() (ret []*extension.Extension
 
 func (r *Repository) ListInvalidExtensions() (ret []*extension.InvalidExtension) {
 	r.invalidExtensions.Range(func(key string, ext *extension.InvalidExtension) bool {
-		ret = append(ret, ext)
+		cp := *ext
+		cp.Extension = *RedactExtensionPasswords(&ext.Extension)
+		ret = append(ret, &cp)
 		return true
 	})
 
@@ -277,9 +279,10 @@ func (r *Repository) ListInvalidExtensions() (ret []*extension.InvalidExtension)
 
 func (r *Repository) ListDisabledExtensionData() (ret []*extension.Extension) {
 	r.disabledExtensions.Range(func(key string, ext *extension.Extension) bool {
-		retExt := *ext
-		retExt.Payload = ""
-		ret = append(ret, &retExt)
+		retExt := RedactExtensionPasswords(ext)
+		cp := *retExt
+		cp.Payload = ""
+		ret = append(ret, &cp)
 		return true
 	})
 

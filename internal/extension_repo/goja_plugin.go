@@ -175,7 +175,7 @@ func NewGojaPlugin(
 	p.pool, err = runtimeManager.GetOrCreatePrivatePool(ext.ID, func() *goja.Runtime {
 		runtime := goja.New()
 		ShareBinds(runtime, logger, ext, wsEventManager)
-		goja_bindings.BindFetch(ext.ID, runtime, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains())
+		goja_bindings.BindFetch(ext.ID, runtime, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains()).SetScheduler(p.scheduler)
 		BindUserConfig(runtime, ext, logger)
 		p.sharedModules.Bind(runtime, false)
 		p.BindPluginAPIs(runtime, logger)
@@ -193,7 +193,7 @@ func NewGojaPlugin(
 	uiVM.SetParserOptions(parser.WithDisableSourceMaps)
 	// Bind shared APIs
 	ShareBinds(uiVM, logger, ext, wsEventManager)
-	goja_bindings.BindFetch(ext.ID, uiVM, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains())
+	goja_bindings.BindFetch(ext.ID, uiVM, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains()).SetScheduler(p.scheduler)
 	BindUserConfig(uiVM, ext, logger)
 	p.sharedModules.Bind(uiVM, false)
 	// Bind the store to the UI VM

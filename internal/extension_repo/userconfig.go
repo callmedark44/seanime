@@ -13,6 +13,72 @@ func getExtensionUserConfigBucketKey(extId string) string {
 	return fmt.Sprintf("ext_user_config_%s", extId)
 }
 
+// passwordKeepSentinel is sent back by clients in place of a password-type
+// value they did not change. The real secret never leaves the server.
+const passwordKeepSentinel = "\u0001__seanime_keep_existing__"
+
+func passwordFieldNames(uc *extension.UserConfig) map[string]bool {
+	names := make(map[string]bool)
+	if uc == nil {
+		return names
+	}
+	for _, field := range uc.Fields {
+		if field.Type == extension.ConfigFieldTypePassword {
+			names[field.Name] = true
+		}
+	}
+	return names
+}
+
+// redactSavedUserConfig returns a copy of saved with password-type values
+// replaced by the keep sentinel, so secrets are never sent to clients.
+func redactSavedUserConfig(uc *extension.UserConfig, saved *extension.SavedUserConfig) *extension.SavedUserConfig {
+	if saved == nil {
+		return nil
+	}
+	names := passwordFieldNames(uc)
+	if len(names) == 0 {
+		return saved
+	}
+	cp := *saved
+	vals := make(map[string]string, len(saved.Values))
+	for k, v := range saved.Values {
+		if names[k] && v != "" {
+			v = passwordKeepSentinel
+		}
+		vals[k] = v
+	}
+	cp.Values = vals
+	return &cp
+}
+
+// RedactExtensionPasswords returns a copy of ext whose saved user config has
+// password-type values redacted. The original (used by the plugin runtime)
+// is untouched.
+func RedactExtensionPasswords(ext *extension.Extension) *extension.Extension {
+	if ext == nil || ext.SavedUserConfig == nil {
+		return ext
+	}
+	cp := *ext
+	cp.SavedUserConfig = redactSavedUserConfig(ext.UserConfig, ext.SavedUserConfig)
+	return &cp
+}
+
+func (r *Repository) lookupUserConfig(id string) *extension.UserConfig {
+	if ext, found := r.extensionBankRef.Get().Get(id); found {
+		return ext.GetUserConfig()
+	}
+	if disabledExt, found := r.disabledExtensions.Get(id); found {
+		return disabledExt.UserConfig
+	}
+	if isValidExtensionIDString(id) {
+		if extFromFile, err := extractExtensionFromFile(r.externalExtensionFilepath(id)); err == nil && extFromFile != nil {
+			return extFromFile.UserConfig
+		}
+	}
+	return nil
+}
+
 var (
 	ErrMissingUserConfig      = fmt.Errorf("extension: user config is missing")
 	ErrIncompatibleUserConfig = fmt.Errorf("extension: user config is incompatible")
@@ -94,32 +160,15 @@ func (r *Repository) GetExtensionUserConfig(id string) (ret *ExtensionUserConfig
 
 	defer util.HandlePanicInModuleThen("extension_repo/GetExtensionUserConfig", func() {})
 
-	ext, found := r.extensionBankRef.Get().Get(id)
-	if !found {
-		disabledExt, found := r.disabledExtensions.Get(id)
-		if !found {
-			if !isValidExtensionIDString(id) {
-				return
-			}
-			extFromFile, err := extractExtensionFromFile(r.externalExtensionFilepath(id))
-			if err != nil || extFromFile == nil {
-				return
-			}
-			ret.UserConfig = extFromFile.UserConfig
-		} else {
-			ret.UserConfig = disabledExt.UserConfig
-		}
-	} else {
-		ret.UserConfig = ext.GetUserConfig()
-	}
+	ret.UserConfig = r.lookupUserConfig(id)
 
 	bucket := filecache.NewPermanentBucket(getExtensionUserConfigBucketKey(id))
 
 	var savedConfig extension.SavedUserConfig
-	found, _ = r.fileCacher.GetPerm(bucket, id, &savedConfig)
+	found, _ := r.fileCacher.GetPerm(bucket, id, &savedConfig)
 
 	if found {
-		ret.SavedUserConfig = &savedConfig
+		ret.SavedUserConfig = redactSavedUserConfig(ret.UserConfig, &savedConfig)
 	}
 
 	return
@@ -127,6 +176,27 @@ func (r *Repository) GetExtensionUserConfig(id string) (ret *ExtensionUserConfig
 
 func (r *Repository) SaveExtensionUserConfig(id string, savedConfig *extension.SavedUserConfig) (err error) {
 	defer util.HandlePanicInModuleWithError("extension_repo/SaveExtensionUserConfig", &err)
+
+	// Restore password-type values the client sent back unchanged (sentinel).
+	if savedConfig != nil {
+		if savedConfig.Values == nil {
+			savedConfig.Values = make(map[string]string)
+		}
+		if names := passwordFieldNames(r.lookupUserConfig(id)); len(names) > 0 {
+			var existing extension.SavedUserConfig
+			bucket := filecache.NewPermanentBucket(getExtensionUserConfigBucketKey(id))
+			found, _ := r.fileCacher.GetPerm(bucket, id, &existing)
+			for name := range names {
+				if savedConfig.Values[name] == passwordKeepSentinel {
+					if found {
+						savedConfig.Values[name] = existing.Values[name]
+					} else {
+						savedConfig.Values[name] = ""
+					}
+				}
+			}
+		}
+	}
 
 	// Save the config
 	bucket := filecache.NewPermanentBucket(getExtensionUserConfigBucketKey(id))

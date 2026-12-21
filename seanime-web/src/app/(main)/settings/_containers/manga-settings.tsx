@@ -1,16 +1,18 @@
 import { useListMangaProviderExtensions } from "@/api/hooks/extensions.hooks"
+import { useAddMangaAutoDownloadEntry, useDeleteMangaAutoDownloadEntry, useGetMangaAutoDownloadEntries, useGetMangaCollection } from "@/api/hooks/manga.hooks"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { useStoredMangaProviders } from "@/app/(main)/manga/_lib/handle-manga-selected-provider"
 import { SettingsCard, SettingsPageHeader } from "@/app/(main)/settings/_components/settings-card"
 import { SettingsSubmitButton } from "@/app/(main)/settings/_components/settings-submit-button"
 import { ConfirmationDialog, useConfirmationDialog } from "@/components/shared/confirmation-dialog"
-import { Button } from "@/components/ui/button"
+import { SeaImage } from "@/components/shared/sea-image"
+import { Button, IconButton } from "@/components/ui/button"
 import { Field } from "@/components/ui/form"
 import { atom } from "jotai"
 import { useAtom } from "jotai/react"
 import React from "react"
 import { useFormContext } from "react-hook-form"
-import { LuBookOpen } from "react-icons/lu"
+import { LuBookOpen, LuX } from "react-icons/lu"
 import { toast } from "sonner"
 
 type MangaSettingsProps = {
@@ -45,6 +47,27 @@ export function MangaSettings(props: MangaSettingsProps) {
     }, [extensions])
 
     const defaultProviderExt = extensions?.find(e => e.id === serverStatus?.settings?.manga?.defaultMangaProvider)
+
+    const { data: autoDownloadIds } = useGetMangaAutoDownloadEntries()
+    const { data: mangaCollection } = useGetMangaCollection()
+    const { mutate: addAutoDownload } = useAddMangaAutoDownloadEntry()
+    const [addId, setAddId] = React.useState("")
+
+    const mangaById = React.useMemo(() => {
+        const map = new Map<number, { title: string, cover?: string }>()
+        for (const entry of mangaCollection?.lists?.flatMap(l => l.entries ?? []) ?? []) {
+            const t = entry.media?.title
+            map.set(entry.mediaId, {
+                title: t?.userPreferred || t?.english || t?.romaji || `#${entry.mediaId}`,
+                cover: entry.media?.coverImage?.extraLarge || entry.media?.coverImage?.large,
+            })
+        }
+        return map
+    }, [mangaCollection])
+
+    const addOptions = React.useMemo(() => [...mangaById.entries()]
+        .filter(([id]) => !autoDownloadIds?.includes(id))
+        .sort((a, b) => a[1].title.localeCompare(b[1].title)), [mangaById, autoDownloadIds])
 
     const confirmDialog = useConfirmationDialog({
         title: "Overwrite all sources",
@@ -96,6 +119,50 @@ export function MangaSettings(props: MangaSettingsProps) {
                     min={5}
                     formatOptions={{ useGrouping: false }}
                 />
+            </SettingsCard>
+
+            <SettingsCard title="Auto-download monitored manga" description="Manga that new chapters are automatically downloaded for, when the switch above is on.">
+                {!!autoDownloadIds?.length ? (
+                    <div className="flex flex-col gap-2">
+                        {autoDownloadIds.map(id => (
+                            <MonitoredMangaRow
+                                key={id}
+                                mediaId={id}
+                                title={mangaById.get(id)?.title ?? `#${id}`}
+                                cover={mangaById.get(id)?.cover}
+                            />
+                        ))}
+                    </div>
+                ) : (
+                    <p className="text-sm text-[--sea-text-muted]">No manga are monitored yet.</p>
+                )}
+                <div className="flex gap-2 items-center flex-wrap pt-2">
+                    <select
+                        value={addId}
+                        onChange={e => setAddId(e.target.value)}
+                        className="flex-1 min-w-52 rounded-md border border-[--sea-border] bg-transparent px-2 py-1.5 text-sm"
+                    >
+                        <option value="">Select a manga from your collection…</option>
+                        {addOptions.map(([id, m]) => (
+                            <option key={id} value={id}>{m.title}</option>
+                        ))}
+                    </select>
+                    <Button
+                        type="button"
+                        size="sm"
+                        disabled={!addId}
+                        onClick={() => {
+                            addAutoDownload({ mediaId: Number(addId) }, {
+                                onSuccess: () => {
+                                    toast.success("Added to auto-download!")
+                                    setAddId("")
+                                },
+                            })
+                        }}
+                    >
+                        Monitor
+                    </Button>
+                </div>
             </SettingsCard>
 
             <SettingsCard title="Downloaded Chapters" description="How downloaded chapters are stored on disk.">
@@ -160,5 +227,24 @@ export function MangaSettings(props: MangaSettingsProps) {
 
             <SettingsSubmitButton isPending={isPending} />
         </>
+    )
+}
+
+function MonitoredMangaRow(props: { mediaId: number, title: string, cover?: string }) {
+    const { mutate: removeAutoDownload } = useDeleteMangaAutoDownloadEntry(props.mediaId)
+
+    return (
+        <div className="flex items-center gap-3">
+            {!!props.cover && <SeaImage src={props.cover} alt="" className="size-9 rounded object-cover shrink-0" />}
+            <span className="flex-1 truncate text-sm">{props.title}</span>
+            <IconButton
+                type="button"
+                size="sm"
+                intent="gray-subtle"
+                icon={<LuX />}
+                aria-label={`Stop auto-downloading ${props.title}`}
+                onClick={() => removeAutoDownload(undefined, { onSuccess: () => toast.success("Removed from auto-download") })}
+            />
+        </div>
     )
 }

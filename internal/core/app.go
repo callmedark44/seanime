@@ -228,10 +228,14 @@ func NewApp(configOpts *ConfigOptions, selfupdater *updater.SelfUpdater) *App {
 		logger.Fatal().Err(err).Msgf("app: Failed to initialize config")
 	}
 
-	// Compute SHA-256 hash of the server password
+	// Compute SHA-256 hash of the server password (config may already store the hash)
 	serverPasswordHash := ""
 	if cfg.Server.Password != "" {
-		serverPasswordHash = util.HashSHA256Hex(cfg.Server.Password)
+		if IsSHA256Hex(cfg.Server.Password) {
+			serverPasswordHash = cfg.Server.Password
+		} else {
+			serverPasswordHash = util.HashSHA256Hex(cfg.Server.Password)
+		}
 	}
 
 	// Create logs directory if it doesn't exist

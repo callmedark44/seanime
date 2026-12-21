@@ -31,6 +31,38 @@ function withResizeParams(url: string, opts?: { width?: number; height?: number 
     return url.startsWith("/") ? result.replace("http://localhost", "") : result
 }
 
+function getStoredPasswordsToken(): string | undefined {
+    if (typeof window === "undefined") return undefined
+    const stored = window.localStorage.getItem(SERVER_AUTH_TOKEN_STORAGE_KEY)
+    if (!stored) return undefined
+    let password: string | null = stored
+    try {
+        password = JSON.parse(stored) as string
+    }
+    catch {
+    }
+    return password ? getImageProxyToken(password) : undefined
+}
+
+// Single builder for image-proxy URLs (covers, manga pages, provider images).
+export function buildImageProxyUrl(url: string, opts?: { width?: number, height?: number, headers?: Record<string, string>, token?: string }): string {
+    const params = new URLSearchParams({ url })
+    if (opts?.width) {
+        params.set("w", String(opts.width))
+    }
+    if (opts?.height) {
+        params.set("h", String(opts.height))
+    }
+    if (opts?.headers && Object.keys(opts.headers).length > 0) {
+        params.set("headers", JSON.stringify(opts.headers))
+    }
+    const token = opts && "token" in opts ? opts.token : getStoredPasswordsToken()
+    if (token) {
+        params.set("token", token)
+    }
+    return `${getServerBaseUrl()}${IMAGE_PROXY_ENDPOINT}?${params.toString()}`
+}
+
 function proxyImageUrl(url: string, opts?: { width?: number; height?: number }): string {
     const base = getServerBaseUrl()
     const proxyUrlPrefix = `${base}${IMAGE_PROXY_ENDPOINT}`
@@ -41,24 +73,7 @@ function proxyImageUrl(url: string, opts?: { width?: number; height?: number }):
         return url
     }
 
-    const params = new URLSearchParams({ url })
-    if (opts?.width) {
-        params.set("w", String(opts.width))
-    }
-    if (opts?.height) {
-        params.set("h", String(opts.height))
-    }
-    if (typeof window !== "undefined") {
-        const password = window.localStorage.getItem(SERVER_AUTH_TOKEN_STORAGE_KEY)
-        if (password) {
-            const token = getImageProxyToken(password)
-            if (token) {
-                params.set("token", token)
-            }
-        }
-    }
-
-    return `${base}${IMAGE_PROXY_ENDPOINT}?${params.toString()}`
+    return buildImageProxyUrl(url, opts)
 }
 
 export function getImageUrl(path: string, opts?: { width?: number; height?: number }) {

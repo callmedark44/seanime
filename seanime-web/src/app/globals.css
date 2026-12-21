@@ -222,14 +222,6 @@ html.electron-linux #root::-webkit-scrollbar {
     display: none;
 }
 
-html.electron-linux.electron-window-fullbleed #root {
-    border-radius: 0;
-}
-
-html.electron-linux.electron-window-fullbleed body {
-    border-radius: 0;
-}
-
 html.electron-linux,
 html.electron-linux body {
     scrollbar-width: none;

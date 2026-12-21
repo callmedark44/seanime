@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -199,7 +200,8 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 	}
 	passwordChanged := false
 	if flags.Password != "" {
-		viper.Set("server.password", flags.Password)
+		// Store only the hash in the config file, never the plain password.
+		viper.Set("server.password", util.HashSHA256Hex(flags.Password))
 		passwordChanged = true
 		logger.Info().Msg("app: Set server password")
 	}
@@ -228,6 +230,19 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 	cfg := &Config{}
 	if err := viper.Unmarshal(cfg); err != nil {
 		return nil, err
+	}
+
+	// One-time migration: replace a plain-text server password in the config
+	// file with its SHA-256 hash.
+	if cfg.Server.Password != "" && !IsSHA256Hex(cfg.Server.Password) {
+		hashed := util.HashSHA256Hex(cfg.Server.Password)
+		viper.Set("server.password", hashed)
+		cfg.Server.Password = hashed
+		if err := viper.WriteConfig(); err != nil {
+			logger.Warn().Err(err).Msg("app: Failed to persist hashed server password; continuing with the in-memory hash")
+		} else {
+			logger.Info().Msg("app: Hashed server password in config")
+		}
 	}
 
 	// Update the config if the version has changed
@@ -272,6 +287,15 @@ func (cfg *Config) GetServerAddr(df ...string) string {
 }
 
 // NormalizeBasePath returns a clean subpath such as /seanime, or "" for the root.
+// IsSHA256Hex reports whether s looks like a SHA-256 hex digest (64 hex chars).
+func IsSHA256Hex(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+
 func NormalizeBasePath(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "/" {

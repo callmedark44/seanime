@@ -6,7 +6,7 @@ import {
     useReloadExternalExtension,
 } from "@/api/hooks/extensions.hooks"
 import { EXTENSION_TYPE } from "@/app/(main)/extensions/_containers/extension-list"
-import { DEFAULT_MARKETPLACE_URL, marketplaceUrlAtom } from "@/app/(main)/extensions/_lib/marketplace.atoms"
+import { DEFAULT_MARKETPLACE_URL, marketplaceUrlAtom, marketplaceUrlsAtom } from "@/app/(main)/extensions/_lib/marketplace.atoms"
 import { LANGUAGES_LIST } from "@/app/(main)/manga/_lib/language-map"
 import { LuffyError } from "@/components/shared/luffy-error"
 import { SeaImage } from "@/components/shared/sea-image"
@@ -30,7 +30,7 @@ import React, { useMemo } from "react"
 import { AiOutlineExclamationCircle } from "react-icons/ai"
 import { BiSearch } from "react-icons/bi"
 import { CgMediaPodcast } from "react-icons/cg"
-import { LuBlocks, LuBookOpen, LuCheck, LuDownload, LuSettings } from "react-icons/lu"
+import { LuBlocks, LuBookOpen, LuCheck, LuDownload, LuSettings, LuX } from "react-icons/lu"
 import { MdDataSaverOn } from "react-icons/md"
 import { RiFolderDownloadFill } from "react-icons/ri"
 import { toast } from "sonner"
@@ -48,14 +48,37 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
     const [searchTerm, setSearchTerm] = React.useState("")
     const [filterType, setFilterType] = React.useState<string>("all")
     const [filterLanguage, setFilterLanguage] = React.useState<string>("all")
-    const [marketplaceUrl, setMarketplaceUrl] = useAtom(marketplaceUrlAtom)
+    const [legacyMarketplaceUrl, setLegacyMarketplaceUrl] = useAtom(marketplaceUrlAtom)
+    const [customMarketplaceUrls, setCustomMarketplaceUrls] = useAtom(marketplaceUrlsAtom)
     const [isUrlModalOpen, setIsUrlModalOpen] = React.useState(false)
-    const [tempUrl, setTempUrl] = React.useState(marketplaceUrl)
+    const [newStoreUrl, setNewStoreUrl] = React.useState("")
     const [urlError, setUrlError] = React.useState("")
     const [isUpdatingUrl, setIsUpdatingUrl] = React.useState(false)
-    const isDefaultMarketplace = marketplaceUrl === DEFAULT_MARKETPLACE_URL
+    const isDefaultMarketplace = customMarketplaceUrls.length === 0
 
-    const { data: marketplaceExtensions, isPending: isLoadingMarketplace, refetch } = useGetMarketplaceExtensions(marketplaceUrl)
+    // Migrate the legacy single marketplace URL into the custom stores list (once),
+    // and keep the plugin-facing primary URL in sync with the first custom store.
+    React.useEffect(() => {
+        if (legacyMarketplaceUrl && !customMarketplaceUrls.includes(legacyMarketplaceUrl)) {
+            setCustomMarketplaceUrls(prev => [...prev, legacyMarketplaceUrl])
+        }
+    }, [legacyMarketplaceUrl]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    React.useEffect(() => {
+        const primary = customMarketplaceUrls[0] ?? DEFAULT_MARKETPLACE_URL
+        if (legacyMarketplaceUrl !== primary) setLegacyMarketplaceUrl(primary)
+    }, [customMarketplaceUrls]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const marketplaceUrls = React.useMemo(() => {
+        const urls = [DEFAULT_MARKETPLACE_URL]
+        for (const u of customMarketplaceUrls) {
+            const trimmed = u.trim()
+            if (trimmed && !urls.includes(trimmed)) urls.push(trimmed)
+        }
+        return urls
+    }, [customMarketplaceUrls])
+
+    const { data: marketplaceExtensions, isPending: isLoadingMarketplace, refetch } = useGetMarketplaceExtensions(marketplaceUrls)
     const { data: allExtensions, isPending: isLoadingAllExtensions } = useGetAllExtensions(false)
 
     const searchParams = useSearchParams()
@@ -151,7 +174,7 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
     }, [availableLanguages])
 
     const missingDefaultTypes = useMemo(() => {
-        if (!isDefaultMarketplace || !marketplaceExtensions) return []
+        if (!marketplaceExtensions) return []
 
         return [
             { type: "onlinestream-provider", label: "online streaming" },
@@ -183,43 +206,41 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
         }
     }
 
-    // handle URL change
-    const handleUrlChange = async () => {
-        if (validateUrl(tempUrl)) {
-            setIsUpdatingUrl(true)
-            try {
-                setMarketplaceUrl(tempUrl)
-                await refetch()
-                setIsUrlModalOpen(false)
-                toast.success("Marketplace URL updated")
-            }
-            catch (error) {
-                toast.error("Failed to fetch extensions from the provided URL")
-                console.error("Error fetching extensions:", error)
-            }
-            finally {
-                setIsUpdatingUrl(false)
-            }
+    // add a custom store URL
+    const handleAddStore = async () => {
+        const url = newStoreUrl.trim()
+        if (!validateUrl(url)) return
+        if (url === DEFAULT_MARKETPLACE_URL || customMarketplaceUrls.includes(url)) {
+            setUrlError("This store is already added")
+            return
         }
-    }
-
-    // reset URL to default
-    const resetToDefaultUrl = async () => {
-        setTempUrl(DEFAULT_MARKETPLACE_URL)
-        setUrlError("")
-    }
-
-    // apply default URL immediately
-    const applyDefaultUrl = async () => {
         setIsUpdatingUrl(true)
         try {
-            setMarketplaceUrl(DEFAULT_MARKETPLACE_URL)
+            setCustomMarketplaceUrls(prev => [...prev, url])
+            setNewStoreUrl("")
+            setUrlError("")
             await refetch()
-            setIsUrlModalOpen(false)
-            toast.success("Reset to default marketplace URL")
+            toast.success("Store added")
         }
         catch (error) {
-            toast.error("Failed to fetch extensions from the default URL")
+            toast.error("Failed to fetch extensions from the provided URL")
+            console.error("Error fetching extensions:", error)
+        }
+        finally {
+            setIsUpdatingUrl(false)
+        }
+    }
+
+    // remove a custom store URL
+    const handleRemoveStore = async (url: string) => {
+        setIsUpdatingUrl(true)
+        try {
+            setCustomMarketplaceUrls(prev => prev.filter(u => u !== url))
+            await refetch()
+            toast.success("Store removed")
+        }
+        catch (error) {
+            toast.error("Failed to refresh extensions")
             console.error("Error fetching extensions:", error)
         }
         finally {
@@ -232,60 +253,65 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
             <Modal
                 open={isUrlModalOpen}
                 onOpenChange={setIsUrlModalOpen}
-                title="Repository URL"
+                title="Extension stores"
             >
                 <div className="space-y-4">
                     <p className="text-sm text-[--muted]">
-                        Enter the URL of the repository JSON file.
+                        Extensions are loaded from all active stores at once. The official repository is always included; add more repository JSON URLs below.
                     </p>
 
-                    <TextInput
-                        label="Marketplace URL"
-                        value={tempUrl}
-                        onValueChange={(value) => {
-                            setTempUrl(value)
-                            // Validate as user types, but only if there's some input
-                            if (value) validateUrl(value)
-                        }}
-                        error={urlError}
-                        placeholder="Enter marketplace URL"
-                    />
-
-                    <div className="flex justify-between">
-                        <div className="flex gap-2">
-                            {/*<Button*/}
-                            {/*    intent="gray-outline"*/}
-                            {/*    onClick={resetToDefaultUrl}*/}
-                            {/*>*/}
-                            {/*    Set to Default*/}
-                            {/*</Button>*/}
-                            <Button
-                                intent="primary-subtle"
-                                onClick={applyDefaultUrl}
-                                loading={isUpdatingUrl}
-                                disabled={isUpdatingUrl}
-                            >
-                                Apply Default
-                            </Button>
+                    <div className="space-y-2">
+                        <div className="flex items-center gap-2 rounded-md border border-[--border] px-3 py-2">
+                            <span className="flex-1 truncate text-sm">Official repository</span>
+                            <Badge>Default</Badge>
                         </div>
+                        {customMarketplaceUrls.map(url => (
+                            <div key={url} className="flex items-center gap-2 rounded-md border border-[--border] px-3 py-2">
+                                <span className="flex-1 truncate text-sm" title={url}>{url}</span>
+                                <IconButton
+                                    size="sm"
+                                    intent="gray-subtle"
+                                    icon={<LuX />}
+                                    aria-label={`Remove store ${url}`}
+                                    disabled={isUpdatingUrl}
+                                    onClick={() => handleRemoveStore(url)}
+                                />
+                            </div>
+                        ))}
+                    </div>
 
-                        <div className="flex gap-2">
-                            <Button
-                                intent="gray-outline"
-                                onClick={() => setIsUrlModalOpen(false)}
-                            >
-                                Cancel
-                            </Button>
-
-                            <Button
-                                intent="primary"
-                                onClick={handleUrlChange}
-                                disabled={!tempUrl || !!urlError || isUpdatingUrl}
-                                loading={isUpdatingUrl}
-                            >
-                                Save
-                            </Button>
+                    <div className="flex gap-2 items-start">
+                        <div className="flex-1">
+                            <TextInput
+                                label="Store URL"
+                                value={newStoreUrl}
+                                onValueChange={(value) => {
+                                    setNewStoreUrl(value)
+                                    // Validate as user types, but only if there's some input
+                                    if (value) validateUrl(value)
+                                }}
+                                error={urlError}
+                                placeholder="https://example.com/marketplace.json"
+                            />
                         </div>
+                        <Button
+                            intent="primary"
+                            onClick={handleAddStore}
+                            disabled={!newStoreUrl.trim() || !!urlError || isUpdatingUrl}
+                            loading={isUpdatingUrl}
+                            className="mt-6"
+                        >
+                            Add store
+                        </Button>
+                    </div>
+
+                    <div className="flex justify-end">
+                        <Button
+                            intent="gray-outline"
+                            onClick={() => setIsUrlModalOpen(false)}
+                        >
+                            Done
+                        </Button>
                     </div>
                 </div>
             </Modal>
@@ -299,9 +325,9 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
                         Browse and install extensions from the repository.
                     </p>
                     <p className="text-[--muted] text-xs mt-1">
-                        Source: {marketplaceUrl === DEFAULT_MARKETPLACE_URL ?
+                        Source: {isDefaultMarketplace ?
                         <span>Official repository</span> :
-                        <span>{marketplaceUrl}</span>
+                        <span>Official repository + {customMarketplaceUrls.length} custom store{customMarketplaceUrls.length === 1 ? "" : "s"}</span>
                     }
                     </p>
                 </div>
@@ -324,12 +350,12 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
                         intent="gray-outline"
                         leftIcon={<LuSettings />}
                         onClick={() => {
-                            setTempUrl(marketplaceUrl)
+                            setNewStoreUrl("")
                             setUrlError("")
                             setIsUrlModalOpen(true)
                         }}
                     >
-                        Change repository
+                        Extension stores
                     </Button>
                 </div>
             </div>
@@ -340,18 +366,18 @@ export function MarketplaceExtensions(props: MarketplaceExtensionsProps) {
                         intent="warning"
                         title="No content providers available"
                         description={<div>
-                            <p>The Seanime default marketplace no longer indexes content providers. Find a new repository URL online and add it.</p>
+                            <p>No active store indexes content providers. Find a repository URL online and add it as a store.</p>
                             <Button
                                 intent="primary"
                                 size="sm"
                                 className="mt-2"
                                 onClick={() => {
-                                    setTempUrl("")
+                                    setNewStoreUrl("")
                                     setUrlError("")
                                     setIsUrlModalOpen(true)
                                 }}
                             >
-                                Add new repository
+                                Add a store
                             </Button>
                         </div>}
                         className="w-full"

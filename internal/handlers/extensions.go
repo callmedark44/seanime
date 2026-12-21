@@ -548,26 +548,36 @@ func (h *Handler) HandleSaveExtensionUserConfig(c echo.Context) error {
 //	@route /api/v1/extensions/marketplace [GET]
 //	@returns []extension.Extension
 func (h *Handler) HandleGetMarketplaceExtensions(c echo.Context) error {
-	encodedMarketplaceUrl := c.QueryParam("marketplace")
-	marketplaceUrl := ""
-
-	if encodedMarketplaceUrl != "" {
-		marketplaceUrl, _ = url.PathUnescape(encodedMarketplaceUrl)
+	// Accept repeated ?marketplace= params to query several stores at once.
+	// An empty value means the default marketplace.
+	marketplaceUrls := make([]string, 0, 2)
+	for _, encoded := range c.QueryParams()["marketplace"] {
+		if decoded, err := url.PathUnescape(encoded); err == nil {
+			encoded = decoded
+		}
+		marketplaceUrls = append(marketplaceUrls, encoded)
 	}
 
-	if h.App.FeatureManager.IsDisabled(core.ManageExtensions) {
-		marketplaceUrl = ""
+	if h.App.FeatureManager.IsDisabled(core.ManageExtensions) || len(marketplaceUrls) == 0 {
+		marketplaceUrls = []string{""}
 	}
 
-	targetMarketplaceUrl := marketplaceUrl
-	if targetMarketplaceUrl == "" {
-		targetMarketplaceUrl = constants.DefaultExtensionMarketplaceURL
-	}
-	if err := security.ValidateOutboundUrlAlways(targetMarketplaceUrl); err != nil {
-		return h.RespondWithStatusError(c, echo.ErrForbidden.Code, err)
+	for _, marketplaceUrl := range marketplaceUrls {
+		targetMarketplaceUrl := marketplaceUrl
+		if targetMarketplaceUrl == "" {
+			targetMarketplaceUrl = constants.DefaultExtensionMarketplaceURL
+		}
+		// Store indexes lead to code installation; plain http lets a network
+		// attacker swap the index (and its extensions) in transit.
+		if !strings.HasPrefix(strings.ToLower(targetMarketplaceUrl), "https://") {
+			return h.RespondWithStatusError(c, echo.ErrForbidden.Code, fmt.Errorf("marketplace URL must use https"))
+		}
+		if err := security.ValidateOutboundUrlAlways(targetMarketplaceUrl); err != nil {
+			return h.RespondWithStatusError(c, echo.ErrForbidden.Code, err)
+		}
 	}
 
-	extensions, err := h.App.ExtensionRepository.GetMarketplaceExtensions(marketplaceUrl)
+	extensions, err := h.App.ExtensionRepository.GetMarketplaceExtensionsMulti(marketplaceUrls)
 	if err != nil {
 		return h.RespondWithError(c, err)
 	}

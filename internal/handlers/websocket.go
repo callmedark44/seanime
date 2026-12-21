@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"seanime/internal/events"
 	"seanime/internal/security"
@@ -28,7 +29,7 @@ func (h *Handler) webSocketEventHandler(c echo.Context) error {
 	// When a server password is set, require auth via query param unless a trusted proxy authenticated the request
 	if !trustedAuth && h.App.Config.Server.Password != "" {
 		token := c.QueryParam("token")
-		if token != h.App.ServerPasswordHash {
+		if subtle.ConstantTimeCompare([]byte(token), []byte(h.App.ServerPasswordHash)) != 1 {
 			authKey := authFailureRateLimitKey(req)
 			if !authFailureRateLimits.allow(authKey, maxAuthFailuresPerWindow, authFailureWindow) {
 				return c.JSON(http.StatusTooManyRequests, NewErrorResponse(errTooManyAuthenticationAttempts))

@@ -220,7 +220,6 @@ function showMainWindow() {
 setupLogging()
 setupChromiumFlags()
 const _development = process.env.NODE_ENV === "development"
-const _isRsbuildFrontend = true
 const DEFAULT_UPDATE_FEED_URL = "https://github.com/5rahim/seanime/releases/latest/download"
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -251,81 +250,60 @@ function setupAppProtocol() {
 
     const webPath = path.join(app.getAppPath(), "web-denshi")
 
-    if (!_isRsbuildFrontend) {
-        protocol.handle("app", (request: Request) => {
-            const requestUrl = new URL(request.url)
-            let urlPath = requestUrl.pathname
-
-            // next.js ssg: add .html to path
-            if (!urlPath.endsWith(".html") && path.extname(urlPath) === "") {
-                urlPath = urlPath + ".html"
-            }
-
-            // might not happen?
-            if (urlPath === "/.html") {
-                urlPath = "/index.html"
-            }
-
-            let filePath = path.join(webPath, urlPath)
-
-            const resolvedPath = path.resolve(filePath)
-            const resolvedWebPath = path.resolve(webPath)
-            if (!resolvedPath.startsWith(resolvedWebPath)) {
-                filePath = path.join(webPath, "index.html")
-            }
-
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-                return net.fetch(`file://${filePath}`)
-            }
-
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-                const indexPath = path.join(filePath, "index.html")
-                if (fs.existsSync(indexPath)) {
-                    return net.fetch(`file://${indexPath}`)
-                }
-            }
-
-            // fallback to root index.html
-            logger.protocol.warn("Route fallback; serving index.html", request.url)
-            const fallbackPath = path.join(webPath, "index.html")
-            return net.fetch(`file://${fallbackPath}`)
-        })
-    } else {
-        protocol.handle("app", async (request: Request) => {
-            const requestUrl = new URL(request.url)
-            const urlPath = requestUrl.pathname
-            let filePath = path.join(webPath, urlPath)
-
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-                const response = await net.fetch(`file://${filePath}`)
-                const newHeaders = new Headers(response.headers)
-                newHeaders.set("Cross-Origin-Opener-Policy", "same-origin")
-                newHeaders.set("Cross-Origin-Embedder-Policy", "credentialless")
-                return new Response(response.body, {
-                    status: response.status,
-                    statusText: response.statusText,
-                    headers: newHeaders,
-                })
-            }
-
-            const ext = path.extname(urlPath)
-            if (!ext || ext === ".html") {
-                const fallbackPath = path.join(webPath, "index.html")
-                const response = await net.fetch(`file://${fallbackPath}`)
-                const newHeaders = new Headers(response.headers)
-                newHeaders.set("Cross-Origin-Opener-Policy", "same-origin")
-                newHeaders.set("Cross-Origin-Embedder-Policy", "credentialless")
-                return new Response(response.body, {
-                    status: response.status,
-                    statusText: response.statusText,
-                    headers: newHeaders,
-                })
-            }
-
-            logger.protocol.warn("Asset not found", urlPath)
-            return new Response("Not Found", { status: 404 })
+    const serveIndex = async () => {
+        const fallbackPath = path.join(webPath, "index.html")
+        let html = await fs.promises.readFile(fallbackPath, "utf-8")
+        // Assets are referenced relatively, so nested routes (e.g. /public/auth) need a base href, like the Go server injects
+        if (!html.includes("<base ")) {
+            html = html.replace("<head>", `<head><base href="/">`)
+        }
+        return new Response(html, {
+            status: 200,
+            headers: {
+                "Content-Type": "text/html",
+                "Cross-Origin-Opener-Policy": "same-origin",
+                "Cross-Origin-Embedder-Policy": "credentialless",
+            },
         })
     }
+
+    protocol.handle("app", async (request: Request) => {
+        const requestUrl = new URL(request.url)
+        const urlPath = requestUrl.pathname
+        let filePath = path.join(webPath, urlPath)
+
+        // Never serve files outside the web folder (e.g. via encoded .. segments).
+        const resolvedPath = path.resolve(filePath)
+        const resolvedWebPath = path.resolve(webPath)
+        if (!resolvedPath.startsWith(resolvedWebPath + path.sep) && resolvedPath !== resolvedWebPath) {
+            const ext = path.extname(urlPath)
+            if (!ext || ext === ".html") {
+                return serveIndex()
+            }
+            logger.protocol.warn("Asset not found", urlPath)
+            return new Response("Not Found", { status: 404 })
+        }
+
+        if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+            const response = await net.fetch(`file://${filePath}`)
+            const newHeaders = new Headers(response.headers)
+            newHeaders.set("Cross-Origin-Opener-Policy", "same-origin")
+            newHeaders.set("Cross-Origin-Embedder-Policy", "credentialless")
+            return new Response(response.body, {
+                status: response.status,
+                statusText: response.statusText,
+                headers: newHeaders,
+            })
+        }
+
+        const ext = path.extname(urlPath)
+        if (!ext || ext === ".html") {
+            return serveIndex()
+        }
+
+        logger.protocol.warn("Asset not found", urlPath)
+        return new Response("Not Found", { status: 404 })
+    })
 }
 
 /////////////////
@@ -621,7 +599,10 @@ let rendererProxyApplied = false
 
 async function applyRendererProxyFromServer() {
     const proxy = await getDesktopServerProxy()
-    await applyRendererProxy(proxy)
+    // Electron ignores http_proxy/https_proxy env vars; the Go sidecar honors them.
+    // Fall back to env so renderer-loaded images/embeds work behind a proxy.
+    const envProxy = process.env.https_proxy || process.env.HTTPS_PROXY || process.env.http_proxy || process.env.HTTP_PROXY || ""
+    await applyRendererProxy(proxy || envProxy)
 }
 
 async function launchSeanimeServer(isRestart: boolean): Promise<void> {

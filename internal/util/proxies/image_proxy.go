@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/gif"
 	"image/jpeg"
@@ -208,9 +209,16 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("upstream image request failed: HTTP %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCachedImageSize+1))
 	if err != nil {
 		return nil, "", err
+	}
+	if int64(len(body)) > maxCachedImageSize {
+		return nil, "", fmt.Errorf("image too large")
 	}
 
 	contentType := resp.Header.Get(echo.HeaderContentType)

@@ -51,10 +51,21 @@ type Fetch struct {
 	rules          []accessRule
 	anilistToken   string
 	extensionId    string
+	// scheduler, when set, receives promise settlements so JS reactions run
+	// on the VM-owning scheduler goroutine instead of the response goroutine
+	// (goja runtimes are not thread-safe; plugins hit this as races/panics).
+	scheduler interface{ ScheduleAsync(func() error) }
 }
 
 func (f *Fetch) SetAnilistToken(token string) {
 	f.anilistToken = token
+}
+
+// SetScheduler makes promise settlements run on the given scheduler.
+// Returns f for chaining after BindFetch.
+func (f *Fetch) SetScheduler(scheduler interface{ ScheduleAsync(func() error) }) *Fetch {
+	f.scheduler = scheduler
+	return f
 }
 
 // accessRule represents a pre-parsed allowed domain pattern
@@ -199,12 +210,23 @@ func BindFetch(extensionId string, vm *goja.Runtime, allowedDomains ...[]string)
 
 	go func() {
 		for fn := range f.ResponseChannel() {
-			defer func() {
-				if r := recover(); r != nil {
-					log.Warn().Msgf("extension: response channel panic: %v", r)
-				}
-			}()
-			fn()
+			fn := fn
+			run := func() {
+				defer func() {
+					if r := recover(); r != nil {
+						log.Warn().Msgf("extension: response channel panic: %v", r)
+					}
+				}()
+				fn()
+			}
+			if f.scheduler != nil {
+				f.scheduler.ScheduleAsync(func() error {
+					run()
+					return nil
+				})
+			} else {
+				run()
+			}
 		}
 	}()
 

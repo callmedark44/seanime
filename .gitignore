@@ -103,3 +103,8 @@ graphify-out/
 OPEN_ISSUES_SUMMARY.md
 SKIPPED_ISSUES.md
 opencode.json
+
+# Built binaries
+/seanime
+/seanime-server-*
+/migrate_manga_downloads

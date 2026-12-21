@@ -33,7 +33,7 @@ func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc
 
 			if path == "/api/v1/status" {
 				// allow status requests by all clients but mark as unauthenticated
-				if passwordHash != h.App.ServerPasswordHash {
+				if subtle.ConstantTimeCompare([]byte(passwordHash), []byte(h.App.ServerPasswordHash)) != 1 {
 					c.Set("unauthenticated", true)
 				}
 			}
@@ -41,7 +41,7 @@ func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc
 			return next(c)
 		}
 
-		if passwordHash == h.App.ServerPasswordHash {
+		if subtle.ConstantTimeCompare([]byte(passwordHash), []byte(h.App.ServerPasswordHash)) == 1 {
 			authFailureRateLimits.reset(authKey)
 			return next(c)
 		}

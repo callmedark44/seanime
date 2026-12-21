@@ -164,7 +164,12 @@ export class VideoCoreFullscreenManager extends EventTarget {
                 return
             }
 
-            if (isApple() && this.videoElement) {
+            // Native <video> fullscreen (iOS AVKit) drops the subtitle overlay.
+            // Only use it when container fullscreen is unavailable (iPhone Safari);
+            // desktop Safari supports element fullscreen and must keep the overlay.
+            const container = this.containerElement as any
+            const canElementFullscreen = !!(container.requestFullscreen || container.webkitRequestFullscreen)
+            if (!canElementFullscreen && isApple() && this.videoElement) {
                 if ((this.videoElement as any).webkitEnterFullscreen) {
                     await (this.videoElement as any).webkitEnterFullscreen()
                     log.info("Entered iOS fullscreen")

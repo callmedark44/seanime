@@ -67,7 +67,6 @@ function Content({ extension, userConfigError }: { extension: Extension_Extensio
     }, [extUserConfig])
 
     function handleSave() {
-        console.log("Saving user config", userConfigFormValues)
         let values: Record<string, string> = {}
         for (const field of extUserConfig?.userConfig?.fields || []) {
             values[field.name] = userConfigFormValues[field.name] || field.default || ""

@@ -24,6 +24,42 @@ func (r *Repository) GetMarketplaceExtensions(url string) (extensions []*extensi
 	return r.getMarketplaceExtensions(marketplaceUrl)
 }
 
+// GetMarketplaceExtensionsMulti fetches several marketplace indexes at once and merges
+// them, deduplicating by extension ID (first store wins). A failing store does not
+// fail the whole request as long as at least one store responded.
+func (r *Repository) GetMarketplaceExtensionsMulti(urls []string) (extensions []*extension.Extension, err error) {
+	defer util.HandlePanicInModuleWithError("extension_repo/GetMarketplaceExtensionsMulti", &err)
+
+	seen := make(map[string]bool)
+	var lastErr error
+	successes := 0
+
+	for _, u := range urls {
+		exts, err := r.GetMarketplaceExtensions(u)
+		if err != nil {
+			r.logger.Warn().Err(err).Str("url", u).Msg("marketplace: Failed to fetch store, continuing with remaining stores")
+			lastErr = err
+			continue
+		}
+		successes++
+		for _, ext := range exts {
+			if ext == nil || seen[ext.ID] {
+				continue
+			}
+			seen[ext.ID] = true
+			extensions = append(extensions, ext)
+		}
+	}
+
+	if successes == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	if extensions == nil {
+		extensions = []*extension.Extension{}
+	}
+	return extensions, nil
+}
+
 func (r *Repository) getMarketplaceExtensions(url string) (extensions []*extension.Extension, err error) {
 	client := r.client
 	if client != nil {
