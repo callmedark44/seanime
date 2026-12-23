@@ -200,7 +200,7 @@ func (g *gojaProviderBase) awaitAndExportValue(ctx context.Context, value any) (
 		}
 
 		if v.State() == goja.PromiseStateRejected {
-			return nil, fmt.Errorf("promise rejected: %v", exportGojaValue(v.Result()))
+			return nil, fmt.Errorf("promise rejected: %s", rejectionMessage(v.Result()))
 		}
 
 		return g.awaitAndExportValue(ctx, v.Result())
@@ -225,6 +225,24 @@ func exportGojaValue(value goja.Value) any {
 	}
 
 	return value.Export()
+}
+
+// rejectionMessage extracts a readable message from a rejected promise value.
+// Goja Error objects export to an empty map, which previously surfaced to
+// users as an useless "map[]" error; their string form keeps the message.
+func rejectionMessage(value goja.Value) string {
+	if value == nil || goja.IsUndefined(value) || goja.IsNull(value) {
+		return "unknown error"
+	}
+	if s := value.String(); s != "" && s != "undefined" && s != "[object Object]" {
+		return s
+	}
+	if m, ok := exportGojaValue(value).(map[string]any); ok {
+		if msg, ok := m["message"].(string); ok && msg != "" {
+			return msg
+		}
+	}
+	return "unknown error"
 }
 
 func (g *gojaProviderBase) PutVM(vm *goja.Runtime) {

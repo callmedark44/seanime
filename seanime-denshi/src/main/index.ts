@@ -18,6 +18,7 @@ import {
 import { autoUpdater } from "electron-updater"
 import { spawn } from "node:child_process"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { setupChromiumFlags } from "./chromium-flags"
 import { DENSHI_SETTINGS_DEFAULTS, DenshiSettings, loadDenshiSettings, saveDenshiSettings } from "./denshi-settings"
@@ -610,12 +611,37 @@ async function applyRendererProxy(proxy: string) {
 
 let rendererProxyApplied = false
 
+// KDE proxy from kioslaverc (desktop launches do not inherit shell env vars,
+// and Chromium's own KDE reader is unreliable here).
+function getKdeProxyFromConfig(): string {
+    try {
+        const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
+        const content = fs.readFileSync(path.join(configHome, "kioslaverc"), "utf-8")
+        let httpsProxy = ""
+        let httpProxy = ""
+        let inProxySettings = false
+        for (const rawLine of content.split(/\r?\n/)) {
+            const line = rawLine.trim()
+            if (line.startsWith("[")) {
+                inProxySettings = line.toLowerCase() === "[proxy settings]"
+                continue
+            }
+            if (!inProxySettings) continue
+            if (line.startsWith("httpsProxy=")) httpsProxy = line.slice("httpsProxy=".length).trim()
+            else if (line.startsWith("httpProxy=")) httpProxy = line.slice("httpProxy=".length).trim()
+        }
+        return httpsProxy || httpProxy
+    } catch {
+        return ""
+    }
+}
+
 async function applyRendererProxyFromServer() {
     const proxy = await getDesktopServerProxy()
     // Electron ignores http_proxy/https_proxy env vars; the Go sidecar honors them.
-    // Fall back to env so renderer-loaded images/embeds work behind a proxy.
+    // Desktop launches may also miss the shell env, so fall back to KDE's proxy config.
     const envProxy = process.env.https_proxy || process.env.HTTPS_PROXY || process.env.http_proxy || process.env.HTTP_PROXY || ""
-    await applyRendererProxy(proxy || envProxy)
+    await applyRendererProxy(proxy || envProxy || getKdeProxyFromConfig())
 }
 
 async function launchSeanimeServer(isRestart: boolean): Promise<void> {
