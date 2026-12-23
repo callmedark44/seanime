@@ -33,7 +33,7 @@ func TestRewriteCoverURLs(t *testing.T) {
 		},
 	}
 
-	rewriteCoverURLs(root, "http://192.168.1.10:43211")
+	rewriteCoverURLs(root, "http://192.168.1.10:43211", "&token=tok123")
 
 	media := root["lists"].([]any)[0].(map[string]any)["entries"].([]any)[0].(map[string]any)["media"].(map[string]any)
 	cover := media["coverImage"].(map[string]any)
@@ -41,13 +41,14 @@ func TestRewriteCoverURLs(t *testing.T) {
 		"http://192.168.1.10:43211/api/v1/image-proxy?url=https%3A%2F%2Fs4.anilist.co"))
 	require.True(t, strings.HasPrefix(cover["large"].(string),
 		"http://192.168.1.10:43211/api/v1/image-proxy?url="))
+	require.True(t, strings.HasSuffix(cover["extraLarge"].(string), "&token=tok123"))
 	// Non-cover maps (avatar: no extraLarge key) stay untouched.
 	require.Equal(t, "https://s4.anilist.co/file/anilistcdn/user/avatar/large-default.jpg",
 		media["avatar"].(map[string]any)["large"])
 
 	// Idempotent: a second pass does not double-proxy.
 	before := cover["extraLarge"]
-	rewriteCoverURLs(root, "http://192.168.1.10:43211")
+	rewriteCoverURLs(root, "http://192.168.1.10:43211", "&token=tok123")
 	require.Equal(t, before, cover["extraLarge"])
 }
 
@@ -63,7 +64,7 @@ func TestProxyMangaCoverURLsViaContext(t *testing.T) {
 			"coverImage": map[string]any{"extraLarge": "https://s4.anilist.co/x.jpg"},
 		},
 	}
-	out := proxyMangaCoverURLs(c, payload).(map[string]any)
+	out := (&Handler{}).proxyMangaCoverURLs(c, payload).(map[string]any)
 	cover := out["media"].(map[string]any)["coverImage"].(map[string]any)
 	require.Equal(t, "http://192.168.1.10:43211/api/v1/image-proxy?url=https%3A%2F%2Fs4.anilist.co%2Fx.jpg",
 		cover["extraLarge"])

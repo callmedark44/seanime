@@ -109,6 +109,11 @@ export function ElectronWindowTitleBar(props: ElectronWindowTitleBarProps) {
         }
     }, [])
 
+    React.useEffect(() => {
+        if (currentPlatform !== "linux") return
+        document.documentElement.classList.toggle("electron-window-fullbleed", maximized || isFullscreen)
+    }, [currentPlatform, maximized, isFullscreen])
+
     const isWindows = currentPlatform === "win32"
     const isMacOS = currentPlatform === "darwin"
     const isLinux = currentPlatform === "linux"

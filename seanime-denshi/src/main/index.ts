@@ -180,23 +180,36 @@ function showMainWindow() {
 
     if (app.isReady()) {
         const wasMaximized = mainWindow.isMaximized()
-        const { bounds, forceMaximize: fallbackMaximize } = getSafeMainWindowPlacement(mainWindow.getNormalBounds())
+        const normalBounds = mainWindow.getNormalBounds()
+        const { bounds, forceMaximize: fallbackMaximize } = getSafeMainWindowPlacement(normalBounds)
 
-        if (wasMaximized) {
-            mainWindow.unmaximize()
-        }
+        // Skip the unmaximize/remaximize cycle when the saved placement is
+        // unchanged: it fires maximize events that make the renderer flip
+        // window corners between round and sharp on every show.
+        const boundX = "x" in bounds ? bounds.x : normalBounds.x
+        const boundY = "y" in bounds ? bounds.y : normalBounds.y
+        const placementUnchanged = boundX === normalBounds.x
+            && boundY === normalBounds.y
+            && bounds.width === normalBounds.width
+            && bounds.height === normalBounds.height
 
-        const currentBounds = mainWindow.getBounds()
-        const targetBounds = { ...currentBounds, ...bounds }
-        if (currentBounds.x !== targetBounds.x
-            || currentBounds.y !== targetBounds.y
-            || currentBounds.width !== targetBounds.width
-            || currentBounds.height !== targetBounds.height) {
-            mainWindow.setBounds(targetBounds)
-        }
+        if (!wasMaximized || !placementUnchanged) {
+            if (wasMaximized) {
+                mainWindow.unmaximize()
+            }
 
-        if (wasMaximized) {
-            mainWindow.maximize()
+            const currentBounds = mainWindow.getBounds()
+            const targetBounds = { ...currentBounds, ...bounds }
+            if (currentBounds.x !== targetBounds.x
+                || currentBounds.y !== targetBounds.y
+                || currentBounds.width !== targetBounds.width
+                || currentBounds.height !== targetBounds.height) {
+                mainWindow.setBounds(targetBounds)
+            }
+
+            if (wasMaximized) {
+                mainWindow.maximize()
+            }
         }
 
         forceMaximize = forceMaximize || fallbackMaximize

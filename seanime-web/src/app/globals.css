@@ -223,6 +223,11 @@ html.electron-linux #root::-webkit-scrollbar {
     display: none;
 }
 
+/* Maximized/fullscreen windows are square; only floating windows are rounded. */
+html.electron-linux.electron-window-fullbleed #root {
+    border-radius: 0;
+}
+
 html.electron-linux,
 html.electron-linux body {
     scrollbar-width: none;
@@ -241,6 +246,9 @@ html[data-denshi-view-transitions] {
 
 html[data-denshi-view-transitions]::view-transition {
     pointer-events: none;
+    /* Paint behind the transitioning groups so gaps never show the desktop
+       through the transparent window (body is transparent on Linux now). */
+    background-color: var(--background);
 }
 
 html[data-denshi-view-transitions]::view-transition-group(*),
