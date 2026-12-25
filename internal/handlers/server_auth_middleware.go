@@ -1,14 +1,34 @@
 package handlers
 
 import (
-	"crypto/subtle"
 	"errors"
 	"net/http"
-	"seanime/internal/util"
 	"strings"
 
 	"github.com/labstack/echo/v4"
 )
+
+// scopedTokenEndpoints are the only paths a scoped HMAC token (query
+// parameter) may authenticate. Even a leaked HMAC secret cannot mint a
+// token for the rest of the API.
+var scopedTokenEndpoints = []string{
+	"/api/v1/image-proxy",
+	"/api/v1/mediastream/",
+	"/api/v1/directstream/",
+	"/api/v1/manga/local-page",
+	"/api/v1/nakama/stream",
+	"/api/v1/proxy",
+	"/manga-downloads",
+}
+
+func isScopedTokenEndpoint(path string) bool {
+	for _, prefix := range scopedTokenEndpoints {
+		if path == prefix || strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
@@ -25,32 +45,41 @@ func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc
 		authKey := authFailureRateLimitKey(req)
 
 		path := req.URL.Path
-		passwordHash := req.Header.Get("X-Seanime-Token")
+		apiToken := req.Header.Get("X-Seanime-Token")
 
 		// Allow the following paths to be accessed by anyone
 		if path == "/api/v1/status" || // public but restricted
+			path == "/api/v1/server-auth/login" || // password -> API token (rate-limited in the handler)
 			path == "/events" { // for server events (auth handled by websocket handler)
 
 			if path == "/api/v1/status" {
 				// allow status requests by all clients but mark as unauthenticated
-				if subtle.ConstantTimeCompare([]byte(passwordHash), []byte(h.App.ServerPasswordHash)) != 1 {
+				if !h.App.VerifyAPIToken(apiToken) {
 					c.Set("unauthenticated", true)
+				} else {
+					h.setImageProxyCookie(c)
 				}
 			}
 
 			return next(c)
 		}
 
-		if subtle.ConstantTimeCompare([]byte(passwordHash), []byte(h.App.ServerPasswordHash)) == 1 {
+		if h.App.VerifyAPIToken(apiToken) {
 			authFailureRateLimits.reset(authKey)
 			return next(c)
 		}
 
-		// Check HMAC token in query parameter
+		// Check scoped HMAC token in query parameter (allowlisted paths only;
+		// image-proxy tokens may be bound to the target URL)
 		token := req.URL.Query().Get("token")
-		if token != "" {
-			hmacAuth := h.App.GetServerPasswordHMACAuth()
-			_, err := hmacAuth.ValidateToken(token, path)
+		if token == "" && path == "/api/v1/image-proxy" {
+			if cookie, err := req.Cookie(imageProxyCookieName); err == nil {
+				token = cookie.Value
+			}
+		}
+		if token != "" && isScopedTokenEndpoint(path) {
+			hmacAuth := h.App.GetServerHMACAuth()
+			_, err := hmacAuth.ValidateBoundToken(token, path, req.URL.Query().Get("url"))
 			if err == nil {
 				authFailureRateLimits.reset(authKey)
 				return next(c)
@@ -62,8 +91,7 @@ func (h *Handler) OptionalAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc
 		// OPDS readers commonly only support HTTP Basic auth
 		if strings.HasPrefix(path, "/api/v1/opds") {
 			if _, password, ok := req.BasicAuth(); ok {
-				hash := util.HashSHA256Hex(password)
-				if subtle.ConstantTimeCompare([]byte(hash), []byte(h.App.ServerPasswordHash)) == 1 {
+				if h.App.VerifyServerPassword(password) {
 					authFailureRateLimits.reset(authKey)
 					return next(c)
 				}

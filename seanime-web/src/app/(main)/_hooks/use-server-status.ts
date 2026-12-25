@@ -1,6 +1,7 @@
 import { INTERNAL_FeatureKey } from "@/api/generated/types"
-import { serverAuthTokenAtom, serverStatusAtom } from "@/app/(main)/_atoms/server-status.atoms"
-import { createNakamaHMACAuth, createServerPasswordHMACAuth } from "@/lib/server/hmac-auth"
+import { SERVER_AUTH_TOKEN_STORAGE_KEY, serverAuthTokenAtom, serverStatusAtom } from "@/app/(main)/_atoms/server-status.atoms"
+import { createNakamaHMACAuth } from "@/lib/server/hmac-auth"
+import { getServerBaseUrl } from "@/api/client/server-url"
 import { TORRENT_PROVIDER } from "@/lib/server/settings"
 import { useAtomValue } from "jotai"
 import { useAtom } from "jotai"
@@ -92,6 +93,31 @@ export function useServerPassword() {
     }
 }
 
+// Scoped endpoint tokens are minted by the server; the signing secret
+// never reaches the client.
+async function mintScopedToken(endpoint: string): Promise<string> {
+    try {
+        const stored = window.localStorage.getItem(SERVER_AUTH_TOKEN_STORAGE_KEY)
+        let apiToken: string | null = stored
+        try { apiToken = stored ? JSON.parse(stored) : null } catch { /* raw value */ }
+        const res = await fetch(`${getServerBaseUrl()}/api/v1/server-auth/scoped-token`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...(apiToken ? { "X-Seanime-Token": apiToken } : {}),
+            },
+            body: JSON.stringify({ endpoint }),
+        })
+        if (!res.ok) return ""
+        const json = await res.json().catch(() => null)
+        return json?.data?.token ?? ""
+    }
+    catch (error) {
+        console.error("Failed to mint scoped token:", error)
+        return ""
+    }
+}
+
 export function useServerHMACAuth() {
     const serverStatus = useServerStatus()
     const [password] = useAtom(serverAuthTokenAtom)
@@ -100,27 +126,12 @@ export function useServerHMACAuth() {
         password,
         getHMACTokenQueryParam: async (endpoint: string, symbol?: string): Promise<string> => {
             if (!serverStatus?.serverHasPassword || !password) return ""
-
-            try {
-                const hmacAuth = createServerPasswordHMACAuth(password)
-                return await hmacAuth.generateQueryParam(endpoint, symbol)
-            }
-            catch (error) {
-                console.error("Failed to generate HMAC token:", error)
-                return ""
-            }
+            const token = await mintScopedToken(endpoint)
+            return token ? `${symbol || "?"}token=${encodeURIComponent(token)}` : ""
         },
         generateHMACToken: async (endpoint: string) => {
             if (!serverStatus?.serverHasPassword || !password) return ""
-
-            try {
-                const hmacAuth = createServerPasswordHMACAuth(password)
-                return await hmacAuth.generateToken(endpoint)
-            }
-            catch (error) {
-                console.error("Failed to generate HMAC token:", error)
-                return ""
-            }
+            return mintScopedToken(endpoint)
         },
     }
 }

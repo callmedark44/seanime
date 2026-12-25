@@ -33,7 +33,7 @@ func TestRewriteCoverURLs(t *testing.T) {
 		},
 	}
 
-	rewriteCoverURLs(root, "http://192.168.1.10:43211", "&token=tok123")
+	rewriteCoverURLs(root, "http://192.168.1.10:43211", func(string) string { return "&token=tok123" })
 
 	media := root["lists"].([]any)[0].(map[string]any)["entries"].([]any)[0].(map[string]any)["media"].(map[string]any)
 	cover := media["coverImage"].(map[string]any)
@@ -48,7 +48,7 @@ func TestRewriteCoverURLs(t *testing.T) {
 
 	// Idempotent: a second pass does not double-proxy.
 	before := cover["extraLarge"]
-	rewriteCoverURLs(root, "http://192.168.1.10:43211", "&token=tok123")
+	rewriteCoverURLs(root, "http://192.168.1.10:43211", func(string) string { return "&token=tok123" })
 	require.Equal(t, before, cover["extraLarge"])
 }
 

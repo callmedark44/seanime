@@ -47,10 +47,16 @@ func (h *Handler) proxyMangaCoverURLs(c echo.Context, payload any) any {
 	if err := json.Unmarshal(data, &root); err != nil {
 		return payload
 	}
-	tokenSuffix := ""
+	// Each cover gets its own short-lived token bound to that cover URL, so
+	// a leaked cover URL cannot be replayed against arbitrary image URLs.
+	tokenSuffix := func(string) string { return "" }
 	if h != nil && h.App != nil && h.App.Config != nil && h.App.Config.Server.Password != "" {
-		if tok, err := h.App.GetServerPasswordHMACAuth().GenerateToken("/api/v1/image-proxy"); err == nil {
-			tokenSuffix = "&token=" + url.QueryEscape(tok)
+		auth := h.App.GetServerHMACAuth()
+		tokenSuffix = func(target string) string {
+			if tok, err := auth.GenerateBoundToken("/api/v1/image-proxy", target, 10*time.Minute); err == nil {
+				return "&token=" + url.QueryEscape(tok)
+			}
+			return ""
 		}
 	}
 	base := c.Scheme() + "://" + c.Request().Host
@@ -58,7 +64,7 @@ func (h *Handler) proxyMangaCoverURLs(c echo.Context, payload any) any {
 	return root
 }
 
-func rewriteCoverURLs(v any, base string, tokenSuffix string) {
+func rewriteCoverURLs(v any, base string, tokenSuffix func(target string) string) {
 	switch t := v.(type) {
 	case map[string]any:
 		if _, ok := t["extraLarge"]; ok {
@@ -68,7 +74,7 @@ func rewriteCoverURLs(v any, base string, tokenSuffix string) {
 					continue
 				}
 				if (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")) && !strings.Contains(s, "/api/v1/image-proxy") {
-					t[k] = base + "/api/v1/image-proxy?url=" + url.QueryEscape(s) + tokenSuffix
+					t[k] = base + "/api/v1/image-proxy?url=" + url.QueryEscape(s) + tokenSuffix(s)
 				}
 			}
 		}

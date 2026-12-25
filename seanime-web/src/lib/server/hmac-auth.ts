@@ -60,11 +60,8 @@ class HMACAuth {
     }
 }
 
-// HMAC auth instance using server password (for server endpoints)
-export function createServerPasswordHMACAuth(password: string): HMACAuth {
-    const secret = password !== "" ? password : "seanime-default-secret"
-    return new HMACAuth(secret, 24 * 60 * 60)
-}
+// Server scoped tokens are minted by the server (see mintScopedToken);
+// only Nakama tokens are still signed client-side, with the Nakama password.
 
 // HMAC auth instance using Nakama password (for Nakama endpoints)
 export function createNakamaHMACAuth(nakamaPassword: string): HMACAuth {

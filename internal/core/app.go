@@ -171,7 +171,8 @@ type (
 		anilistRefreshMu     sync.Mutex
 		ServerReady          bool
 		isOfflineRef         *util.Ref[bool]
-		ServerPasswordHash   string
+		authMu               sync.Mutex // guards ApiTokenHashes/password upgrades in Config
+		ephemeralHmacSecret  string
 		ClientIdentitySecret string
 		logoutInProgress     atomic.Bool
 
@@ -226,16 +227,6 @@ func NewApp(configOpts *ConfigOptions, selfupdater *updater.SelfUpdater) *App {
 	cfg, err := NewConfig(configOpts, logger)
 	if err != nil {
 		logger.Fatal().Err(err).Msgf("app: Failed to initialize config")
-	}
-
-	// Compute SHA-256 hash of the server password (config may already store the hash)
-	serverPasswordHash := ""
-	if cfg.Server.Password != "" {
-		if IsSHA256Hex(cfg.Server.Password) {
-			serverPasswordHash = cfg.Server.Password
-		} else {
-			serverPasswordHash = util.HashSHA256Hex(cfg.Server.Password)
-		}
 	}
 
 	// Create logs directory if it doesn't exist
@@ -467,7 +458,6 @@ func NewApp(configOpts *ConfigOptions, selfupdater *updater.SelfUpdater) *App {
 		OnRefreshAnilistCollectionFuncs: result.NewMap[string, func()](),
 		HookManager:                     hookManager,
 		isOfflineRef:                    isOfflineRef,
-		ServerPasswordHash:              serverPasswordHash,
 		ClientIdentitySecret:            util.GenerateCryptoID(),
 	}
 

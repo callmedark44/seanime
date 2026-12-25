@@ -310,10 +310,10 @@ func (ip *ImageProxy) setHeaders(c echo.Context, contentType string) {
 
 	headers := c.Response().Header()
 	headers.Set(echo.HeaderContentType, contentType)
-	headers.Set(echo.HeaderCacheControl, "public, max-age=31536000")
-	headers.Set("Access-Control-Allow-Origin", "*")
-	headers.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-	headers.Set("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept")
+	// Responses may be reached via a short-lived scoped token in the URL,
+	// so they must not be stored by shared caches for a year. <img> tags do
+	// not need CORS; CORP cross-origin keeps them embeddable.
+	headers.Set(echo.HeaderCacheControl, "private, max-age=600")
 	headers.Set("Cross-Origin-Resource-Policy", "cross-origin")
 }
 

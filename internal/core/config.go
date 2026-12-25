@@ -1,7 +1,6 @@
 package core
 
 import (
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -26,7 +25,9 @@ type Config struct {
 		UseBinaryPath     bool // Makes $SEANIME_WORKING_DIR point to the binary's directory
 		Systray           bool
 		DoHUrl            string
-		Password          string
+		Password          string   // bcrypt hash ("bcrypt:..."), or a legacy SHA-256 hex hash pending upgrade at login
+		ApiTokenHashes    []string // SHA-256 hashes of issued API tokens (login sessions)
+		HmacSecret        string   // Random signing key for scoped endpoint tokens, independent of the password
 		SecureMode        string   // empty = current baseline defaults, "hardened" opts into a stricter passwordless boundary, "lax" disables baseline request-boundary restrictions, "strict" includes hardened plus extra restrictions
 		AccessAllowlist   []string // Additional remote hosts/origins allowed through the passwordless API/events boundary
 		TrustedProxies    []string // Explicit reverse proxies allowed to supply forwarded client IP/host/proto headers
@@ -200,13 +201,25 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 	}
 	passwordChanged := false
 	if flags.Password != "" {
-		// Store only the hash in the config file, never the plain password.
-		viper.Set("server.password", util.HashSHA256Hex(flags.Password))
+		// Store only a salted bcrypt hash, never the plain password.
+		// Setting a new password revokes previously issued API tokens and
+		// rotates the HMAC signing secret.
+		if hashed, err := util.HashPassword(flags.Password); err == nil {
+			viper.Set("server.password", hashed)
+		} else {
+			logger.Warn().Err(err).Msg("app: Failed to hash server password")
+		}
+		viper.Set("server.apiTokenHashes", []string{})
+		if secret, err := util.GenerateSecret(); err == nil {
+			viper.Set("server.hmacSecret", secret)
+		}
 		passwordChanged = true
 		logger.Info().Msg("app: Set server password")
 	}
 	if flags.DisablePassword {
 		viper.Set("server.password", "")
+		viper.Set("server.apiTokenHashes", []string{})
+		viper.Set("server.hmacSecret", "")
 		passwordChanged = true
 		logger.Info().Msg("app: Disabled server password")
 	}
@@ -233,15 +246,31 @@ func NewConfig(options *ConfigOptions, logger *zerolog.Logger) (*Config, error) 
 	}
 
 	// One-time migration: replace a plain-text server password in the config
-	// file with its SHA-256 hash.
-	if cfg.Server.Password != "" && !IsSHA256Hex(cfg.Server.Password) {
-		hashed := util.HashSHA256Hex(cfg.Server.Password)
-		viper.Set("server.password", hashed)
-		cfg.Server.Password = hashed
-		if err := viper.WriteConfig(); err != nil {
-			logger.Warn().Err(err).Msg("app: Failed to persist hashed server password; continuing with the in-memory hash")
-		} else {
-			logger.Info().Msg("app: Hashed server password in config")
+	// file with a bcrypt hash. A legacy SHA-256 hex hash cannot be upgraded
+	// without the plain password, so it is upgraded at the next login.
+	if cfg.Server.Password != "" && !util.IsBcryptPasswordHash(cfg.Server.Password) && !util.IsLegacySHA256PasswordHash(cfg.Server.Password) {
+		if hashed, err := util.HashPassword(cfg.Server.Password); err == nil {
+			viper.Set("server.password", hashed)
+			cfg.Server.Password = hashed
+			if err := viper.WriteConfig(); err != nil {
+				logger.Warn().Err(err).Msg("app: Failed to persist hashed server password; continuing with the in-memory hash")
+			} else {
+				logger.Info().Msg("app: Hashed server password in config")
+			}
+		}
+	}
+
+	// The HMAC signing secret is random and independent of the password, so
+	// leaking the config no longer yields a password-equivalent credential.
+	// (Scoped endpoint tokens are additionally restricted to an allowlist in
+	// the auth middleware.)
+	if cfg.Server.Password != "" && cfg.Server.HmacSecret == "" {
+		if secret, err := util.GenerateSecret(); err == nil {
+			viper.Set("server.hmacSecret", secret)
+			cfg.Server.HmacSecret = secret
+			if err := viper.WriteConfig(); err != nil {
+				logger.Warn().Err(err).Msg("app: Failed to persist HMAC secret; scoped tokens will not survive a restart")
+			}
 		}
 	}
 
@@ -287,15 +316,6 @@ func (cfg *Config) GetServerAddr(df ...string) string {
 }
 
 // NormalizeBasePath returns a clean subpath such as /seanime, or "" for the root.
-// IsSHA256Hex reports whether s looks like a SHA-256 hex digest (64 hex chars).
-func IsSHA256Hex(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil
-}
-
 func NormalizeBasePath(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "/" {

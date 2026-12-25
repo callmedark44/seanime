@@ -11,7 +11,8 @@ import (
 )
 
 type TokenClaims struct {
-	Endpoint  string `json:"endpoint"` // The endpoint this token is valid for
+	Endpoint  string `json:"endpoint"`      // The endpoint this token is valid for
+	URLHash   string `json:"url,omitempty"` // SHA-256 of the bound target URL, if any
 	IssuedAt  int64  `json:"iat"`
 	ExpiresAt int64  `json:"exp"`
 }
@@ -45,11 +46,28 @@ func NewHMACAuth(secret string, ttl time.Duration) *HMACAuth {
 
 // GenerateToken generates an HMAC-signed token for the given endpoint
 func (h *HMACAuth) GenerateToken(endpoint string) (string, error) {
+	return h.generateToken(endpoint, "", h.ttl)
+}
+
+// GenerateTokenWithTTL generates a token with an explicit lifetime.
+func (h *HMACAuth) GenerateTokenWithTTL(endpoint string, ttl time.Duration) (string, error) {
+	return h.generateToken(endpoint, "", ttl)
+}
+
+// GenerateBoundToken generates a short-lived token bound to one target URL
+// (e.g. a single image-proxy cover), so a leaked token cannot be replayed
+// against arbitrary URLs.
+func (h *HMACAuth) GenerateBoundToken(endpoint, targetURL string, ttl time.Duration) (string, error) {
+	return h.generateToken(endpoint, HashSHA256Hex(targetURL), ttl)
+}
+
+func (h *HMACAuth) generateToken(endpoint, urlHash string, ttl time.Duration) (string, error) {
 	now := time.Now().Unix()
 	claims := TokenClaims{
 		Endpoint:  endpoint,
+		URLHash:   urlHash,
 		IssuedAt:  now,
-		ExpiresAt: now + int64(h.ttl.Seconds()),
+		ExpiresAt: now + int64(ttl.Seconds()),
 	}
 
 	// Serialize claims to JSON
@@ -106,10 +124,12 @@ func (h *HMACAuth) ValidateToken(token string, endpoint string) (*TokenClaims, e
 		return nil, fmt.Errorf("token expired - expires at %d, current time %d", claims.ExpiresAt, now)
 	}
 
-	// Validate endpoint (optional, can be wildcard *)
+	// Validate endpoint (optional, can be wildcard *). Matching is exact,
+	// or a sub-path at a "/" boundary (e.g. a token for
+	// "/api/v1/mediastream/att" is valid for "/api/v1/mediastream/att/font.ttf"
+	// but not for "/api/v1/mediastream/attachment").
 	if endpoint != "" && claims.Endpoint != "*" && claims.Endpoint != endpoint {
-		// Also allow prefix-based matching (e.g. token for "/api/v1/mediastream/att" is valid for "/api/v1/mediastream/att/font.ttf")
-		if !strings.HasPrefix(endpoint, claims.Endpoint) {
+		if !strings.HasPrefix(endpoint, claims.Endpoint+"/") {
 			return nil, fmt.Errorf("token not valid for endpoint %s - claim endpoint: %s", endpoint, claims.Endpoint)
 		}
 	}
@@ -176,4 +196,17 @@ func (h *HMACAuth) IsTokenExpired(token string) bool {
 		return true
 	}
 	return time.Now().After(expiry)
+}
+
+// ValidateBoundToken validates a token and, when the token is bound to a
+// target URL, requires targetURL to be that URL.
+func (h *HMACAuth) ValidateBoundToken(token, endpoint, targetURL string) (*TokenClaims, error) {
+	claims, err := h.ValidateToken(token, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if claims.URLHash != "" && !hmac.Equal([]byte(claims.URLHash), []byte(HashSHA256Hex(targetURL))) {
+		return nil, fmt.Errorf("token not valid for this URL")
+	}
+	return claims, nil
 }

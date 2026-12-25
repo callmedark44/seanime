@@ -1,20 +1,6 @@
-import { SERVER_AUTH_TOKEN_STORAGE_KEY } from "@/app/(main)/_atoms/server-status.atoms"
 import { getServerBaseUrl } from "@/api/client/server-url"
-import { createServerPasswordHMACAuth } from "@/lib/server/hmac-auth"
 
 const IMAGE_PROXY_ENDPOINT = "/api/v1/image-proxy"
-
-let imageProxyToken: { password: string; token: string; expiresAt: number } | null = null
-
-function getImageProxyToken(password: string): string {
-    const now = Math.floor(Date.now() / 1000)
-    if (imageProxyToken && imageProxyToken.password === password && imageProxyToken.expiresAt > now + 60) {
-        return imageProxyToken.token
-    }
-    const token = createServerPasswordHMACAuth(password).generateTokenSync(IMAGE_PROXY_ENDPOINT)
-    imageProxyToken = { password, token, expiresAt: now + 60 * 60 }
-    return token
-}
 
 function withResizeParams(url: string, opts?: { width?: number; height?: number }) {
     if (!opts?.width && !opts?.height) {
@@ -56,7 +42,9 @@ export function buildImageProxyUrl(url: string, opts?: { width?: number, height?
     if (opts?.headers && Object.keys(opts.headers).length > 0) {
         params.set("headers", JSON.stringify(opts.headers))
     }
-    const token = opts && "token" in opts ? opts.token : getStoredPasswordsToken()
+    // Browser <img> loads authenticate via the HttpOnly image-proxy cookie
+    // set at login/status; a token is only appended when explicitly given.
+    const token = opts && "token" in opts ? opts.token : undefined
     if (token) {
         params.set("token", token)
     }

@@ -2,7 +2,6 @@ import { getServerBaseUrl } from "@/api/client/server-url"
 import { HibikeManga_ChapterDetails, Manga_MediaDownloadData } from "@/api/generated/types"
 import { useServerHMACAuth, useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { buildImageProxyUrl } from "@/lib/server/assets"
-import { createServerPasswordHMACAuth } from "@/lib/server/hmac-auth"
 import { DataGridRowSelectedEvent } from "@/components/ui/datagrid/use-datagrid-row-selection"
 import { RowSelectionState } from "@tanstack/react-table"
 import React from "react"
@@ -32,11 +31,13 @@ export function useMangaReaderUtils() {
     const { getHMACTokenQueryParam, generateHMACToken, password } = useServerHMACAuth()
     const [imageProxyToken, setImageProxyToken] = React.useState<string>("")
     const [localPageToken, setLocalPageToken] = React.useState<string>("")
+    const [downloadToken, setDownloadToken] = React.useState<string>("")
 
     React.useLayoutEffect(() => {
         (async () => {
             setImageProxyToken((await generateHMACToken("/api/v1/image-proxy")) || "")
             setLocalPageToken(await getHMACTokenQueryParam("/api/v1/manga/local-page", "?"))
+            setDownloadToken(await generateHMACToken("/manga-downloads"))
         })()
     }, [password])
 
@@ -54,9 +55,8 @@ export function useMangaReaderUtils() {
         }
 
         const downloadPath = `/manga-downloads/${url}`
-        const downloadToken = password ? createServerPasswordHMACAuth(password).generateTokenSync(downloadPath) : ""
         return `${getServerBaseUrl()}${downloadPath}${downloadToken ? `?token=${encodeURIComponent(downloadToken)}` : ""}`
-    }, [imageProxyToken, localPageToken, password])
+    }, [imageProxyToken, localPageToken, downloadToken])
 
     return {
         isReady: (!serverStatus?.serverHasPassword) || (!!password && !!imageProxyToken),

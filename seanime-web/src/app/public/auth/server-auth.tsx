@@ -1,9 +1,8 @@
-import { withBasePath } from "@/api/client/server-url"
+import { getServerBaseUrl, withBasePath } from "@/api/client/server-url"
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
 import { defineSchema, Field, Form } from "@/components/ui/form"
 import { Modal } from "@/components/ui/modal"
 import { useAtom } from "jotai"
-import { sha256 } from "js-sha256"
 import React, { useState } from "react"
 
 export function ServerAuth() {
@@ -27,8 +26,26 @@ export function ServerAuth() {
                 }))}
                 onSubmit={async data => {
                     setLoading(true)
-                    const hash = sha256(data.password)
-                    setAuthToken(hash)
+                    // Exchange the password for a random API token; the
+                    // password (or its hash) is never stored or sent again.
+                    try {
+                        const res = await fetch(`${getServerBaseUrl()}/api/v1/server-auth/login`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ password: data.password }),
+                        })
+                        const json = await res.json().catch(() => null)
+                        const token = json?.data?.token
+                        if (!res.ok || !token) {
+                            setLoading(false)
+                            return
+                        }
+                        setAuthToken(token)
+                    }
+                    catch {
+                        setLoading(false)
+                        return
+                    }
                     React.startTransition(() => {
                         window.location.href = withBasePath("/")
                         setLoading(false)
