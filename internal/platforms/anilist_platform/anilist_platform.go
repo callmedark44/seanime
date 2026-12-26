@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/goccy/go-json"
 	"github.com/rs/zerolog"
 	"github.com/samber/mo"
 )
@@ -345,10 +346,25 @@ func (ap *AnilistPlatform) GetMangaDetails(ctx context.Context, mediaID int) (*a
 	return ret.GetMedia(), nil
 }
 
+func copyForHook[T any](collection *T, handlers int) *T {
+	if collection == nil || handlers == 0 {
+		return collection
+	}
+	data, err := json.Marshal(collection)
+	if err != nil {
+		return collection
+	}
+	ret := new(T)
+	if err := json.Unmarshal(data, ret); err != nil {
+		return collection
+	}
+	return ret
+}
+
 func (ap *AnilistPlatform) GetAnimeCollection(ctx context.Context, bypassCache bool) (*anilist.AnimeCollection, error) {
 	if !bypassCache && ap.animeCollection.IsPresent() {
 		event := new(platform.GetCachedAnimeCollectionEvent)
-		event.AnimeCollection = ap.animeCollection.MustGet()
+		event.AnimeCollection = copyForHook(ap.animeCollection.MustGet(), hook.GlobalHookManager.OnGetCachedAnimeCollection().Length())
 		ap.helper.MergeCustomSourceAnimeEntries(event.AnimeCollection)
 		err := hook.GlobalHookManager.OnGetCachedAnimeCollection().Trigger(event)
 		if err != nil {
@@ -367,9 +383,11 @@ func (ap *AnilistPlatform) GetAnimeCollection(ctx context.Context, bypassCache b
 	}
 
 	event := new(platform.GetAnimeCollectionEvent)
-	event.AnimeCollection = ap.animeCollection.MustGet()
+	collection := copyForHook(ap.animeCollection.MustGet(), hook.GlobalHookManager.OnGetAnimeCollection().Length())
+	event.AnimeCollection = collection
 
 	err = hook.GlobalHookManager.OnGetAnimeCollection().Trigger(event)
+	ap.animeCollection = mo.Some(collection)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +398,7 @@ func (ap *AnilistPlatform) GetAnimeCollection(ctx context.Context, bypassCache b
 func (ap *AnilistPlatform) GetRawAnimeCollection(ctx context.Context, bypassCache bool) (*anilist.AnimeCollection, error) {
 	if !bypassCache && ap.rawAnimeCollection.IsPresent() {
 		event := new(platform.GetCachedRawAnimeCollectionEvent)
-		event.AnimeCollection = ap.rawAnimeCollection.MustGet()
+		event.AnimeCollection = copyForHook(ap.rawAnimeCollection.MustGet(), hook.GlobalHookManager.OnGetCachedRawAnimeCollection().Length())
 		err := hook.GlobalHookManager.OnGetCachedRawAnimeCollection().Trigger(event)
 		if err != nil {
 			return nil, err
@@ -398,9 +416,11 @@ func (ap *AnilistPlatform) GetRawAnimeCollection(ctx context.Context, bypassCach
 	}
 
 	event := new(platform.GetRawAnimeCollectionEvent)
-	event.AnimeCollection = ap.rawAnimeCollection.MustGet()
+	collection := copyForHook(ap.rawAnimeCollection.MustGet(), hook.GlobalHookManager.OnGetRawAnimeCollection().Length())
+	event.AnimeCollection = collection
 
 	err = hook.GlobalHookManager.OnGetRawAnimeCollection().Trigger(event)
+	ap.rawAnimeCollection = mo.Some(collection)
 	if err != nil {
 		return nil, err
 	}
@@ -419,17 +439,21 @@ func (ap *AnilistPlatform) RefreshAnimeCollection(ctx context.Context) (*anilist
 	}
 
 	event := new(platform.GetAnimeCollectionEvent)
-	event.AnimeCollection = ap.animeCollection.MustGet()
+	collection := copyForHook(ap.animeCollection.MustGet(), hook.GlobalHookManager.OnGetAnimeCollection().Length())
+	event.AnimeCollection = collection
 
 	err = hook.GlobalHookManager.OnGetAnimeCollection().Trigger(event)
+	ap.animeCollection = mo.Some(collection)
 	if err != nil {
 		return nil, err
 	}
 
 	event2 := new(platform.GetRawAnimeCollectionEvent)
-	event2.AnimeCollection = ap.rawAnimeCollection.MustGet()
+	rawCollection := copyForHook(ap.rawAnimeCollection.MustGet(), hook.GlobalHookManager.OnGetRawAnimeCollection().Length())
+	event2.AnimeCollection = rawCollection
 
 	err = hook.GlobalHookManager.OnGetRawAnimeCollection().Trigger(event2)
+	ap.rawAnimeCollection = mo.Some(rawCollection)
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +512,7 @@ func (ap *AnilistPlatform) GetMangaCollection(ctx context.Context, bypassCache b
 
 	if !bypassCache && ap.mangaCollection.IsPresent() {
 		event := new(platform.GetCachedMangaCollectionEvent)
-		event.MangaCollection = ap.mangaCollection.MustGet()
+		event.MangaCollection = copyForHook(ap.mangaCollection.MustGet(), hook.GlobalHookManager.OnGetCachedMangaCollection().Length())
 		ap.helper.MergeCustomSourceMangaEntries(event.MangaCollection)
 		err := hook.GlobalHookManager.OnGetCachedMangaCollection().Trigger(event)
 		if err != nil {
@@ -507,9 +531,11 @@ func (ap *AnilistPlatform) GetMangaCollection(ctx context.Context, bypassCache b
 	}
 
 	event := new(platform.GetMangaCollectionEvent)
-	event.MangaCollection = ap.mangaCollection.MustGet()
+	collection := copyForHook(ap.mangaCollection.MustGet(), hook.GlobalHookManager.OnGetMangaCollection().Length())
+	event.MangaCollection = collection
 
 	err = hook.GlobalHookManager.OnGetMangaCollection().Trigger(event)
+	ap.mangaCollection = mo.Some(collection)
 	if err != nil {
 		return nil, err
 	}
@@ -523,7 +549,7 @@ func (ap *AnilistPlatform) GetRawMangaCollection(ctx context.Context, bypassCach
 	if !bypassCache && ap.rawMangaCollection.IsPresent() {
 		ap.logger.Trace().Msg("anilist platform: Returning raw manga collection from cache")
 		event := new(platform.GetCachedRawMangaCollectionEvent)
-		event.MangaCollection = ap.rawMangaCollection.MustGet()
+		event.MangaCollection = copyForHook(ap.rawMangaCollection.MustGet(), hook.GlobalHookManager.OnGetCachedRawMangaCollection().Length())
 		err := hook.GlobalHookManager.OnGetCachedRawMangaCollection().Trigger(event)
 		if err != nil {
 			return nil, err
@@ -541,9 +567,11 @@ func (ap *AnilistPlatform) GetRawMangaCollection(ctx context.Context, bypassCach
 	}
 
 	event := new(platform.GetRawMangaCollectionEvent)
-	event.MangaCollection = ap.rawMangaCollection.MustGet()
+	collection := copyForHook(ap.rawMangaCollection.MustGet(), hook.GlobalHookManager.OnGetRawMangaCollection().Length())
+	event.MangaCollection = collection
 
 	err = hook.GlobalHookManager.OnGetRawMangaCollection().Trigger(event)
+	ap.rawMangaCollection = mo.Some(collection)
 	if err != nil {
 		return nil, err
 	}
@@ -562,17 +590,21 @@ func (ap *AnilistPlatform) RefreshMangaCollection(ctx context.Context) (*anilist
 	}
 
 	event := new(platform.GetMangaCollectionEvent)
-	event.MangaCollection = ap.mangaCollection.MustGet()
+	collection := copyForHook(ap.mangaCollection.MustGet(), hook.GlobalHookManager.OnGetMangaCollection().Length())
+	event.MangaCollection = collection
 
 	err = hook.GlobalHookManager.OnGetMangaCollection().Trigger(event)
+	ap.mangaCollection = mo.Some(collection)
 	if err != nil {
 		return nil, err
 	}
 
 	event2 := new(platform.GetRawMangaCollectionEvent)
-	event2.MangaCollection = ap.rawMangaCollection.MustGet()
+	rawCollection := copyForHook(ap.rawMangaCollection.MustGet(), hook.GlobalHookManager.OnGetRawMangaCollection().Length())
+	event2.MangaCollection = rawCollection
 
 	err = hook.GlobalHookManager.OnGetRawMangaCollection().Trigger(event2)
+	ap.rawMangaCollection = mo.Some(rawCollection)
 	if err != nil {
 		return nil, err
 	}
