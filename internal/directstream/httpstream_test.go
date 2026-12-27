@@ -459,7 +459,10 @@ func TestHTTPStreamRateLimitCooldownAndEpisodeSwitch(t *testing.T) {
 	stream.GetStreamHandler().ServeHTTP(rec1, req1)
 	require.Equal(t, http.StatusTooManyRequests, rec1.Code)
 	require.Equal(t, "30", rec1.Header().Get("Retry-After"))
-	require.Equal(t, int64(1), getHits.Load())
+	// Local doCDNRequest retries 429s (refreshing the URL when possible) before
+	// the handler records the host cooldown, so the first request hits the CDN
+	// cdnMaxRetryAttempts times.
+	require.Equal(t, int64(cdnMaxRetryAttempts), getHits.Load())
 
 	// Second request during cooldown returns 429 locally without hitting the server.
 	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/directstream/stream", nil)
@@ -468,7 +471,7 @@ func TestHTTPStreamRateLimitCooldownAndEpisodeSwitch(t *testing.T) {
 	stream.GetStreamHandler().ServeHTTP(rec2, req2)
 	require.Equal(t, http.StatusTooManyRequests, rec2.Code)
 	require.NotEmpty(t, rec2.Header().Get("Retry-After"))
-	require.Equal(t, int64(1), getHits.Load())
+	require.Equal(t, int64(cdnMaxRetryAttempts), getHits.Load())
 
 	stream.Terminate()
 }
