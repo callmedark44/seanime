@@ -134,3 +134,15 @@ npm run build:linux
 ```
 
 Output is in `./seanime-denshi/dist/...`
+
+---
+
+## Troubleshooting
+
+### NVIDIA "Background Application Max Frame Rate" makes the UI sluggish (Windows)
+
+- **Symptom:** Denshi's UI feels sluggish / low-FPS while focused, even though the same web UI is smooth in Chrome/Edge. Scrolling can drop to roughly half the display refresh rate.
+- **Cause:** NVIDIA Control Panel → Manage 3D Settings → Global Settings → **Background Application Max Frame Rate** (e.g. set to 20 FPS) is also applied to Electron while Denshi is the foreground window. This is an upstream Electron/driver behaviour, not a Denshi rendering bug — a stock empty Electron app is capped the same way, while Chrome/Edge are not.
+- **Check:** NVIDIA Control Panel → Manage 3D Settings → Global Settings → Background Application Max Frame Rate.
+- **Workaround:** Add a Program Settings entry for `Seanime Denshi.exe` with Background Application Max Frame Rate set to **Off**, apply, and fully restart Denshi (changing the setting while Denshi is running does not affect the running process).
+- **Tradeoff:** Denshi is then also uncapped in the background (including picture-in-picture); every other app keeps the global limit. `--disable-direct-composition` does not avoid the cap.
