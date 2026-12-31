@@ -440,8 +440,8 @@ func (r *Repository) checkForUpdates() (ret []UpdateData) {
 // UpdateExtensionCode updates the code of an external application
 func (r *Repository) UpdateExtensionCode(id string, payload string) error {
 
-	if id == "" {
-		r.logger.Error().Msg("extensions: ID is empty")
+	if !isValidExtensionIDString(id) {
+		r.logger.Error().Msg("extensions: ID is invalid")
 		return fmt.Errorf("id is empty")
 	}
 

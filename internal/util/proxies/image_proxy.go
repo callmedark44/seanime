@@ -190,7 +190,7 @@ func (ip *ImageProxy) GetImageWithOptions(url string, headers map[string]string,
 		}
 	}
 
-	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContextAlways).DisableAutoReadResponse()
+	client := req.C().SetProxy(netproxy.Func).SetDial(security.SafeDialContextAlways).SetTimeout(30 * time.Second).DisableAutoReadResponse()
 	client.SetRedirectPolicy(func(redirectReq *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
 			return errors.New("stopped after 10 redirects")
@@ -272,7 +272,7 @@ func resizeImage(data []byte, opts ImageOptions) ([]byte, string, error) {
 	if height <= 0 {
 		height = width * cfg.Height / cfg.Width
 	}
-	if width <= 0 || height <= 0 {
+	if width <= 0 || height <= 0 || width > 4096 || height > 4096 {
 		return nil, "", nil
 	}
 
@@ -315,6 +315,7 @@ func (ip *ImageProxy) setHeaders(c echo.Context, contentType string) {
 	// not need CORS; CORP cross-origin keeps them embeddable.
 	headers.Set(echo.HeaderCacheControl, "private, max-age=600")
 	headers.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	headers.Set("X-Content-Type-Options", "nosniff")
 }
 
 func (ip *ImageProxy) ProxyImage(c echo.Context) (err error) {

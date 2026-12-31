@@ -480,10 +480,19 @@ func (f *Fetch) Fetch(call goja.FunctionCall) goja.Value {
 		}
 
 		// Create request with timeout
-		reqClient := client.Clone().SetTimeout(time.Duration(options.Timeout) * time.Second)
+		timeout := options.Timeout
+		if timeout <= 0 || timeout > 120 {
+			timeout = int(defaultTimeout.Seconds())
+		}
+		reqClient := client.Clone().SetTimeout(time.Duration(timeout) * time.Second)
 		switch options.Redirect {
 		case "follow":
-			reqClient.SetRedirectPolicy(validateFetchRedirect)
+			reqClient.SetRedirectPolicy(func(req *http.Request, via []*http.Request) error {
+				if !f.isURLAllowed(req.URL.String()) {
+					return fmt.Errorf("network access denied: redirect to %s does not match any allowed domain patterns", req.URL.String())
+				}
+				return validateFetchRedirect(req, via)
+			})
 		case "manual":
 			reqClient.SetRedirectPolicy(req.NoRedirectPolicy())
 		case "error":
@@ -564,6 +573,10 @@ func (f *Fetch) Fetch(call goja.FunctionCall) goja.Value {
 		}
 
 		rawBody := resp.Bytes()
+		if len(rawBody) > 32<<20 {
+			f.vmResponseCh <- func() { _ = reject(NewError(f.vm, fmt.Errorf("response body too large"))) }
+			return
+		}
 		result.body = rawBody
 		result.response = resp
 		result.request = request

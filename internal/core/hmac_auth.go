@@ -76,6 +76,8 @@ func (a *App) VerifyAPIToken(token string) bool {
 // The default TTL covers stream/download sessions; short-lived bound
 // tokens (image proxy) pass an explicit TTL at generation time.
 func (a *App) GetServerHMACAuth() *util.HMACAuth {
+	a.authMu.Lock()
+	defer a.authMu.Unlock()
 	secret := ""
 	if a.Config != nil {
 		secret = a.Config.Server.HmacSecret
@@ -94,6 +96,8 @@ func (a *App) GetServerHMACAuth() *util.HMACAuth {
 }
 
 func (a *App) GetClientIdentityHMACAuth() *util.HMACAuth {
+	a.authMu.Lock()
+	defer a.authMu.Unlock()
 	if a.ClientIdentitySecret == "" {
 		a.ClientIdentitySecret = util.GenerateCryptoID()
 	}

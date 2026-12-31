@@ -34,9 +34,11 @@ func (s *rateLimitStore) allow(key string, limit int, window time.Duration) bool
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for existingKey, entry := range s.windows {
-		if now.After(entry.resetAt) {
-			delete(s.windows, existingKey)
+	if len(s.windows) > 4096 {
+		for existingKey, entry := range s.windows {
+			if now.After(entry.resetAt) {
+				delete(s.windows, existingKey)
+			}
 		}
 	}
 

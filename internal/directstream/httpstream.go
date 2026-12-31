@@ -53,12 +53,13 @@ type httpBaseStream struct {
 
 var videoProxyClient = &http.Client{
 	Transport: &http.Transport{
-		Proxy:               netproxy.Func,
-		MaxIdleConns:        100,
-		MaxIdleConnsPerHost: 10,
-		IdleConnTimeout:     90 * time.Second,
-		TLSHandshakeTimeout: 10 * time.Second,
-		ForceAttemptHTTP2:   false, // Fixes issues on Linux
+		Proxy:                 netproxy.Func,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   10,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ForceAttemptHTTP2:     false, // Fixes issues on Linux
+		ResponseHeaderTimeout: 30 * time.Second,
 	},
 }
 
@@ -77,6 +78,9 @@ var proxyHopHeaders = map[string]bool{
 	"Trailer":             true,
 	"Transfer-Encoding":   true,
 	"Upgrade":             true,
+	"Cookie":              true,
+	"Authorization":       true,
+	"X-Seanime-Token":     true,
 }
 
 func (s *httpBaseStream) applyReqHeaders(dst http.Header) {
@@ -525,6 +529,9 @@ func (s *httpBaseStream) getStreamHandler(outer Stream) http.Handler {
 
 		// Copy response headers
 		for key, values := range resp.Header {
+			if http.CanonicalHeaderKey(key) == "Set-Cookie" {
+				continue
+			}
 			for _, value := range values {
 				w.Header().Set(key, value)
 			}
@@ -550,7 +557,9 @@ func (s *httpBaseStream) doCDNRequest(r *http.Request, rangeHeader string) (*htt
 		}
 
 		req.Header.Set("Accept", "*/*")
-		req.Header.Set("Range", rangeHeader)
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
 
 		// Only forward safe headers to avoid conflicts with the CDN
 		for key, values := range r.Header {
