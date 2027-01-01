@@ -69,6 +69,7 @@ export function UpcomingMangaChapters() {
                             media={entry.media!}
                             listData={entry.listData}
                             showListDataButton
+                            hideReleasingBadge
                             withAudienceScore={false}
                             containerClassName="basis-[200px] md:basis-[250px] mx-2 mt-8 mb-0"
                             overlay={
